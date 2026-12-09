@@ -31,8 +31,8 @@ jest.mock('@onekeyhq/components', () => ({
     })),
   },
   Toast: {
-    message: jest.fn(() => {
-      const close = jest.fn();
+    message: jest.fn((props: { onClose?: () => void }) => {
+      const close = jest.fn(() => props.onClose?.());
       mockToastCloses.push(close);
       return {
         close,
@@ -166,9 +166,12 @@ describe('referralLandingOverlayGuard', () => {
     }));
     setRootRoutes([ERootRoutes.Main], 0);
     jest.spyOn(timerUtils, 'wait').mockResolvedValue(undefined);
+    jest.useFakeTimers();
   });
 
   afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
     jest.restoreAllMocks();
   });
 
@@ -496,5 +499,131 @@ describe('referralLandingOverlayGuard', () => {
       }),
     );
     expect(onContinue).not.toHaveBeenCalled();
+  });
+  // OK-68819: closing the overlays by hand left the toast up for an hour and
+  // the binding waiting on "Close all".
+  describe('when the user closes the overlays themselves', () => {
+    it('drops the toast and continues without closing anything', async () => {
+      setRootRoutes([ERootRoutes.Main, ERootRoutes.Modal]);
+      const onContinue = jest.fn();
+
+      showReferralBlockingOverlayToast({ onContinue });
+      jest.advanceTimersByTime(900);
+      expect(onContinue).not.toHaveBeenCalled();
+
+      setRootRoutes([ERootRoutes.Main], 0);
+      jest.advanceTimersByTime(300);
+      expect(onContinue).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(300);
+      await flushAsyncTasks();
+
+      expect(mockToastCloses[0]).toHaveBeenCalled();
+      expect(onContinue).toHaveBeenCalledTimes(1);
+      expect(mockedCloseAllDialogInstances).not.toHaveBeenCalled();
+      expect(mockedCommonActionsReset).not.toHaveBeenCalled();
+
+      jest.advanceTimersByTime(3000);
+      await flushAsyncTasks();
+      expect(onContinue).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits on while a dialog is still open', async () => {
+      setRootRoutes([ERootRoutes.Main, ERootRoutes.Modal]);
+      const dialog = {
+        close: jest.fn(),
+        getForm: jest.fn(),
+        isExist: jest.fn(() => true),
+      };
+      mockedGetDialogInstances.mockReturnValue([dialog]);
+      const onContinue = jest.fn();
+
+      showReferralBlockingOverlayToast({ onContinue });
+      setRootRoutes([ERootRoutes.Main], 0);
+      jest.advanceTimersByTime(1200);
+      expect(onContinue).not.toHaveBeenCalled();
+
+      dialog.isExist.mockReturnValue(false);
+      jest.advanceTimersByTime(600);
+      await flushAsyncTasks();
+      expect(onContinue).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not count a modal swapped for another one as closed', async () => {
+      setRootRoutes([ERootRoutes.Main, ERootRoutes.Modal]);
+      const onContinue = jest.fn();
+
+      showReferralBlockingOverlayToast({ onContinue });
+      setRootRoutes([ERootRoutes.Main], 0);
+      jest.advanceTimersByTime(300);
+      setRootRoutes([ERootRoutes.Main, ERootRoutes.WebView]);
+      jest.advanceTimersByTime(1200);
+      await flushAsyncTasks();
+
+      expect(onContinue).not.toHaveBeenCalled();
+      expect(mockToastCloses[0]).not.toHaveBeenCalled();
+    });
+
+    it('stops once the toast is dismissed', async () => {
+      setRootRoutes([ERootRoutes.Main, ERootRoutes.Modal]);
+      const onContinue = jest.fn();
+
+      showReferralBlockingOverlayToast({ onContinue });
+      mockToastCloses[0]();
+      setRootRoutes([ERootRoutes.Main], 0);
+      jest.advanceTimersByTime(1200);
+      await flushAsyncTasks();
+
+      expect(onContinue).not.toHaveBeenCalled();
+    });
+
+    it('drops a stale request instead of continuing it', async () => {
+      setRootRoutes([ERootRoutes.Main, ERootRoutes.Modal]);
+      let isCurrent = true;
+      const onContinue = jest.fn();
+
+      showReferralBlockingOverlayToast({
+        shouldContinue: () => isCurrent,
+        onContinue,
+      });
+      isCurrent = false;
+      jest.advanceTimersByTime(300);
+      expect(mockToastCloses[0]).toHaveBeenCalled();
+
+      setRootRoutes([ERootRoutes.Main], 0);
+      jest.advanceTimersByTime(600);
+      await flushAsyncTasks();
+      expect(onContinue).not.toHaveBeenCalled();
+    });
+
+    it('continues only the newest toast', async () => {
+      setRootRoutes([ERootRoutes.Main, ERootRoutes.Modal]);
+      const onFirstContinue = jest.fn();
+      const onSecondContinue = jest.fn();
+
+      showReferralBlockingOverlayToast({ onContinue: onFirstContinue });
+      showReferralBlockingOverlayToast({ onContinue: onSecondContinue });
+      setRootRoutes([ERootRoutes.Main], 0);
+      jest.advanceTimersByTime(1200);
+      await flushAsyncTasks();
+
+      expect(onFirstContinue).not.toHaveBeenCalled();
+      expect(onSecondContinue).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not continue twice after "Close all"', async () => {
+      setRootRoutes([ERootRoutes.Main, ERootRoutes.Modal]);
+      mockedCloseAllDialogInstances.mockImplementation(async () => {
+        setRootRoutes([ERootRoutes.Main], 0);
+      });
+      const onContinue = jest.fn();
+
+      showReferralBlockingOverlayToast({ onContinue });
+      getLatestToastContinueHandler()();
+      await flushAsyncTasks();
+      jest.advanceTimersByTime(3000);
+      await flushAsyncTasks();
+
+      expect(onContinue).toHaveBeenCalledTimes(1);
+    });
   });
 });

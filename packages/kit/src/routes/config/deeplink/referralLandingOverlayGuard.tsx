@@ -16,6 +16,11 @@ import { ERootRoutes } from '@onekeyhq/shared/src/routes';
 import timerUtils from '@onekeyhq/shared/src/utils/timerUtils';
 
 const REFERRAL_BIND_BLOCKED_TOAST_DURATION = 60 * 60 * 1000;
+// Neither dialogs nor root routes report closing, so the toast checks for
+// them. Two clear checks in a row, so a modal swapped for another one in
+// between does not count as closed.
+const REFERRAL_OVERLAY_CLOSED_CHECK_MS = 300;
+const REFERRAL_OVERLAY_CLOSED_CHECKS = 2;
 const REFERRAL_BLOCKING_ROOT_ROUTE_NAMES = new Set<string>([
   ERootRoutes.Modal,
   ERootRoutes.iOSFullScreen,
@@ -231,10 +236,23 @@ export function showReferralBlockingOverlayToast({
   };
   const canContinue = () =>
     currentToken === referralBlockingToastToken && (shouldContinue?.() ?? true);
-  const handleCloseAndContinue = () => {
+
+  // Started before the toast: a toast that cannot show reports its close
+  // right away, and that must find the check to stop.
+  let clearChecks = 0;
+  let overlayCheckTimer: ReturnType<typeof setInterval> | undefined;
+  const stopCheckingOverlays = () => {
+    clearInterval(overlayCheckTimer);
+    overlayCheckTimer = undefined;
+  };
+
+  const continueBinding = (
+    prepareOverlays: () => boolean | Promise<boolean>,
+  ) => {
     if (isHandlingContinue) {
       return;
     }
+    stopCheckingOverlays();
     if (!canContinue()) {
       closeCurrentToast();
       return;
@@ -243,11 +261,7 @@ export function showReferralBlockingOverlayToast({
     closeCurrentToast();
     void (async () => {
       try {
-        if (
-          !(await closeReferralBlockingOverlays({
-            shouldContinue: canContinue,
-          }))
-        ) {
+        if (!(await prepareOverlays())) {
           return;
         }
         await onContinue({ shouldContinue: canContinue });
@@ -260,6 +274,27 @@ export function showReferralBlockingOverlayToast({
       }
     })();
   };
+  const handleCloseAndContinue = () =>
+    continueBinding(() =>
+      closeReferralBlockingOverlays({ shouldContinue: canContinue }),
+    );
+
+  // The user closed the overlays themselves: go on as "Close all" would.
+  overlayCheckTimer = setInterval(() => {
+    if (!canContinue()) {
+      stopCheckingOverlays();
+      closeCurrentToast();
+      return;
+    }
+    if (hasReferralBlockingOverlayOpen()) {
+      clearChecks = 0;
+      return;
+    }
+    clearChecks += 1;
+    if (clearChecks >= REFERRAL_OVERLAY_CLOSED_CHECKS) {
+      continueBinding(() => true);
+    }
+  }, REFERRAL_OVERLAY_CLOSED_CHECK_MS);
 
   currentToastRef.current = Toast.message({
     duration: REFERRAL_BIND_BLOCKED_TOAST_DURATION,
@@ -272,6 +307,8 @@ export function showReferralBlockingOverlayToast({
       id: ETranslations.referral_close_current_popup_desc,
     }),
     onClose: () => {
+      // Swiped away, timed out or replaced: the binding is dropped.
+      stopCheckingOverlays();
       if (
         currentToken === referralBlockingToastToken &&
         referralBlockingToast === currentToastRef.current
