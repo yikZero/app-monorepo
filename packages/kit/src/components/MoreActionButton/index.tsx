@@ -1300,6 +1300,7 @@ const MoreActionWalletGrid = () => {
     const access = await ensureFeatureAccess({
       featureId: EPrimeFeatures.BulkCopyAddresses,
       networkId: network?.id,
+      loginStage: 'entry',
       isContextValid: isSameActiveContext({
         walletId: wallet?.id,
         networkId: network?.id,
@@ -1337,6 +1338,7 @@ const MoreActionWalletGrid = () => {
       const access = await ensureFeatureAccess({
         featureId: EPrimeFeatures.BulkSend,
         networkId: network?.id,
+        loginStage: 'entry',
         // Bulk send opens with this account as the sender.
         isContextValid: isSameActiveContext({
           walletId: wallet?.id,
@@ -1378,6 +1380,7 @@ const MoreActionWalletGrid = () => {
       featureId: EPrimeFeatures.AddressRiskCheck,
       networkId: network?.id,
       loginOnly: true,
+      loginStage: 'entry',
       isContextValid: isSameActiveContext({
         walletId: wallet?.id,
         networkId: network?.id,

@@ -4,6 +4,7 @@ import {
   EOAuthSocialLoginProvider,
   EXT_ONEKEY_ID_AUTH_FLOW_PARAM,
   EXT_ONEKEY_ID_AUTH_FREE_TRIAL_FEATURE_PARAM,
+  EXT_ONEKEY_ID_AUTH_FREE_TRIAL_LOGIN_STAGE_PARAM,
   EXT_ONEKEY_ID_AUTH_PROVIDER_PARAM,
   EXT_ONEKEY_ID_AUTH_TO_PAGE_PARAM,
 } from '@onekeyhq/shared/src/consts/authConsts';
@@ -12,8 +13,14 @@ import {
   EOnboardingPagesV2,
   type EOnboardingV2OneKeyIDLoginMode,
 } from '@onekeyhq/shared/src/routes/onboardingv2';
-import type { IPrimeFreeTrialFeatureId } from '@onekeyhq/shared/types/prime/primeFreeTrialTypes';
-import { isPrimeFreeTrialFeatureId } from '@onekeyhq/shared/types/prime/primeFreeTrialTypes';
+import type {
+  IPrimeFreeTrialFeatureId,
+  IPrimeFreeTrialLoginStage,
+} from '@onekeyhq/shared/types/prime/primeFreeTrialTypes';
+import {
+  isPrimeFreeTrialFeatureId,
+  isPrimeFreeTrialLoginStage,
+} from '@onekeyhq/shared/types/prime/primeFreeTrialTypes';
 
 import {
   getExtExpandTabHashParams,
@@ -24,8 +31,10 @@ export interface IExtOneKeyIdAuthFlowInfo {
   flow: EExtOneKeyIdAuthFlow;
   toOneKeyIdPageOnLoginSuccess?: boolean;
   provider?: EOAuthSocialLoginProvider;
-  // Analytics only: the Prime free trial that asked for the login.
+  // Analytics only: the Prime free trial that asked for the login, and
+  // where it was asked.
   freeTrialFeatureId?: IPrimeFreeTrialFeatureId;
+  freeTrialLoginStage?: IPrimeFreeTrialLoginStage;
 }
 
 // Only the extension action popup needs the expand-tab handoff: Chrome
@@ -42,6 +51,7 @@ export async function redirectOneKeyIdAuthToExtExpandTab({
   toOneKeyIdPageOnLoginSuccess,
   provider,
   freeTrialFeatureId,
+  freeTrialLoginStage,
 }: IExtOneKeyIdAuthFlowInfo): Promise<void> {
   const params: Record<string, string> = {
     [EXT_ONEKEY_ID_AUTH_FLOW_PARAM]: flow,
@@ -54,6 +64,10 @@ export async function redirectOneKeyIdAuthToExtExpandTab({
   }
   if (freeTrialFeatureId) {
     params[EXT_ONEKEY_ID_AUTH_FREE_TRIAL_FEATURE_PARAM] = freeTrialFeatureId;
+    if (freeTrialLoginStage) {
+      params[EXT_ONEKEY_ID_AUTH_FREE_TRIAL_LOGIN_STAGE_PARAM] =
+        freeTrialLoginStage;
+    }
   }
   // The popup does not need an explicit close: Chrome dismisses it as soon
   // as the newly opened expand tab takes focus.
@@ -111,13 +125,26 @@ export function consumeExtOneKeyIdAuthFlowFromUrl():
   const freeTrialFeatureId = isPrimeFreeTrialFeatureId(featureParam)
     ? featureParam
     : undefined;
+  const loginStageParam = searchParams.get(
+    EXT_ONEKEY_ID_AUTH_FREE_TRIAL_LOGIN_STAGE_PARAM,
+  );
+  const freeTrialLoginStage = isPrimeFreeTrialLoginStage(loginStageParam)
+    ? loginStageParam
+    : undefined;
 
   stripExtExpandTabHashParams([
     EXT_ONEKEY_ID_AUTH_FLOW_PARAM,
     EXT_ONEKEY_ID_AUTH_TO_PAGE_PARAM,
     EXT_ONEKEY_ID_AUTH_PROVIDER_PARAM,
     EXT_ONEKEY_ID_AUTH_FREE_TRIAL_FEATURE_PARAM,
+    EXT_ONEKEY_ID_AUTH_FREE_TRIAL_LOGIN_STAGE_PARAM,
   ]);
 
-  return { flow, toOneKeyIdPageOnLoginSuccess, provider, freeTrialFeatureId };
+  return {
+    flow,
+    toOneKeyIdPageOnLoginSuccess,
+    provider,
+    freeTrialFeatureId,
+    freeTrialLoginStage,
+  };
 }

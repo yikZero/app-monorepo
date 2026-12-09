@@ -19,7 +19,8 @@ import {
 // 2. Logged-in free user: stays whatever the quota; "Next" checks it and the
 //    start on the Review page is the final judge.
 // 3. Logged out: log in in place, then stay (the quota is not known yet);
-//    a cancel leaves the page.
+//    a cancel leaves the page. With the login deferred to the last step, the
+//    user stays without it and the Review page's start asks for it.
 export function useBulkSendPageAccess({
   networkId,
   isInModal,
@@ -79,6 +80,7 @@ export function useBulkSendPageAccess({
         trackAttempt: false,
         featureId: EPrimeFeatures.BulkSend,
         networkId,
+        loginStage: 'entry',
         isContextValid: () => !isUnmountedRef.current,
         onDenied: async () => {
           if (isUnmountedRef.current) {

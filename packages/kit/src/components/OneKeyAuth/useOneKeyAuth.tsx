@@ -29,7 +29,10 @@ import platformEnv from '@onekeyhq/shared/src/platformEnv';
 import { EModalRoutes } from '@onekeyhq/shared/src/routes';
 import { EPrimePages } from '@onekeyhq/shared/src/routes/prime';
 import timerUtils from '@onekeyhq/shared/src/utils/timerUtils';
-import type { IPrimeFreeTrialFeatureId } from '@onekeyhq/shared/types/prime/primeFreeTrialTypes';
+import type {
+  IPrimeFreeTrialFeatureId,
+  IPrimeFreeTrialLoginStage,
+} from '@onekeyhq/shared/types/prime/primeFreeTrialTypes';
 import type { IPrimeUserInfo } from '@onekeyhq/shared/types/prime/primeTypes';
 
 import useAppNavigation from '../../hooks/useAppNavigation';
@@ -141,6 +144,7 @@ export function useOneKeyAuth() {
       keepFreeTrialPendingAction,
       freeTrialFeatureId,
       resolveOnPresentation,
+      freeTrialLoginStage,
       renderContent,
     }: {
       toOneKeyIdPageOnLoginSuccess?: boolean;
@@ -151,6 +155,7 @@ export function useOneKeyAuth() {
       freeTrialFeatureId?: IPrimeFreeTrialFeatureId;
       // A queued notification is delivered when the login prompt opens.
       resolveOnPresentation?: boolean;
+      freeTrialLoginStage?: IPrimeFreeTrialLoginStage;
       renderContent: (params: {
         onComplete: () => Promise<void>;
         onLoginSuccess: () => Promise<void>;
@@ -192,6 +197,7 @@ export function useOneKeyAuth() {
           flow: EExtOneKeyIdAuthFlow.Login,
           toOneKeyIdPageOnLoginSuccess,
           freeTrialFeatureId,
+          freeTrialLoginStage,
         });
         throw new PrimeLoginHandedOffToExtExpandTabError();
       }
@@ -294,6 +300,7 @@ export function useOneKeyAuth() {
       keepFreeTrialPendingAction,
       freeTrialFeatureId,
       resolveOnPresentation,
+      freeTrialLoginStage,
     }: {
       successToastMessage?: string;
       toOneKeyIdPageOnLoginSuccess?: boolean;
@@ -302,6 +309,8 @@ export function useOneKeyAuth() {
       // free use copy and a way to Prime.
       freeTrialFeatureId?: IPrimeFreeTrialFeatureId;
       resolveOnPresentation?: boolean;
+      // Analytics only: where the free-trial login was asked.
+      freeTrialLoginStage?: IPrimeFreeTrialLoginStage;
     } = {}) => {
       let localKeylessLoginPrepareResult: IOneKeyIdLoginWithLocalKeylessPrepareResult;
       let localKeylessLoginPrepareErrorMessage: string | undefined;
@@ -336,6 +345,7 @@ export function useOneKeyAuth() {
         keepFreeTrialPendingAction,
         freeTrialFeatureId,
         resolveOnPresentation,
+        freeTrialLoginStage,
         renderContent: ({
           onComplete,
           onLoginSuccess,

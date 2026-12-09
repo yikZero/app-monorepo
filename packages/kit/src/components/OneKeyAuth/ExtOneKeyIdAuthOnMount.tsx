@@ -87,6 +87,7 @@ function ExtOneKeyIdAuthOnMountCmp() {
                   featureName: featureId,
                   featureId,
                   result,
+                  stage: flowInfo.freeTrialLoginStage ?? 'entry',
                 });
               }
             };
@@ -95,6 +96,7 @@ function ExtOneKeyIdAuthOnMountCmp() {
                 toOneKeyIdPageOnLoginSuccess:
                   flowInfo.toOneKeyIdPageOnLoginSuccess,
                 freeTrialFeatureId: featureId,
+                freeTrialLoginStage: flowInfo.freeTrialLoginStage,
               });
             } catch (loginError) {
               if (loginError instanceof PrimeLoginDialogCancelError) {

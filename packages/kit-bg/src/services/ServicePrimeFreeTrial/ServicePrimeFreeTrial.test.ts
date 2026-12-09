@@ -2252,3 +2252,31 @@ describe('ServicePrimeFreeTrial', () => {
     });
   });
 });
+
+describe('ServicePrimeFreeTrial public config', () => {
+  it.each([
+    ['entry', 'entry'],
+    ['execution', 'execution'],
+    ['later', undefined],
+    [undefined, undefined],
+  ] as const)(
+    'keeps only a known login timing (%s)',
+    async (loginAt, expected) => {
+      const { service } = createService();
+      mockPlainClient.get.mockResolvedValueOnce({
+        data: {
+          data: {
+            enabled: true,
+            features: [
+              { featureId: 'BulkSend', unit: 'count', monthlyQuota: 3 },
+            ],
+            ...(loginAt ? { loginAt } : {}),
+          },
+        },
+      });
+      const config = await service.getPublicConfig({ forceRefresh: true });
+      expect(config?.loginAt).toBe(expected);
+      expect(config && 'loginAt' in config).toBe(expected !== undefined);
+    },
+  );
+});

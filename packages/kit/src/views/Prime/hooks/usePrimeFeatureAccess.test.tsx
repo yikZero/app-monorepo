@@ -36,6 +36,7 @@ const mockDialogLoading = jest.fn((_params: unknown) => ({
 }));
 let mockShouldRunInExpandTab = false;
 let mockHookPrime = false;
+let mockLoginAtOverride: 'remote' | 'entry' | 'execution' | undefined;
 let mockAtom: IPrimeFreeTrialAtomData;
 
 jest.mock('@onekeyhq/kit/src/background/instance/backgroundApiProxy', () => ({
@@ -82,6 +83,15 @@ jest.mock('@onekeyhq/kit/src/hooks/useAppNavigation', () => ({
 
 jest.mock('@onekeyhq/kit-bg/src/states/jotai/atoms/prime', () => ({
   usePrimeFreeTrialAtom: () => [mockAtom],
+}));
+
+jest.mock('@onekeyhq/kit-bg/src/states/jotai/atoms/devSettings', () => ({
+  useDevSettingsPersistAtom: () => [
+    {
+      enabled: true,
+      settings: { primeFreeTrialLoginAt: mockLoginAtOverride },
+    },
+  ],
 }));
 
 jest.mock('@onekeyhq/components', () => ({
@@ -186,6 +196,7 @@ describe('usePrimeFeatureAccess.ensureFeatureAccess', () => {
     jest.clearAllMocks();
     mockShouldRunInExpandTab = false;
     mockHookPrime = false;
+    mockLoginAtOverride = undefined;
     mockIsLoggedIn.mockResolvedValue(true);
     mockIsPrimeSubscriptionActive.mockResolvedValue(false);
     mockGetPublicConfig.mockResolvedValue(undefined);
@@ -334,6 +345,7 @@ describe('usePrimeFeatureAccess.ensureFeatureAccess', () => {
     expect(mockLoginOneKeyId).toHaveBeenCalledWith({
       keepFreeTrialPendingAction: true,
       freeTrialFeatureId: EPrimeFeatures.BulkCopyAddresses,
+      freeTrialLoginStage: 'execution',
     });
     expect(mockPushFullModal).not.toHaveBeenCalled();
   });
@@ -357,6 +369,7 @@ describe('usePrimeFeatureAccess.ensureFeatureAccess', () => {
     expect(mockLoginOneKeyId).toHaveBeenCalledWith({
       keepFreeTrialPendingAction: false,
       freeTrialFeatureId: EPrimeFeatures.AddressRiskCheck,
+      freeTrialLoginStage: 'execution',
     });
   });
 
@@ -1113,5 +1126,182 @@ describe('free-trial access analytics', () => {
     expect(mockTrialResult).not.toHaveBeenCalledWith(
       expect.objectContaining({ result: 'success' }),
     );
+  });
+});
+
+describe('login deferred to the last step', () => {
+  const openConfig = {
+    enabled: true,
+    features: [
+      {
+        featureId: EPrimeFeatures.BulkSend,
+        unit: 'count' as const,
+        monthlyQuota: 3,
+      },
+      {
+        featureId: EPrimeFeatures.BulkRevoke,
+        unit: 'count' as const,
+        monthlyQuota: 3,
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockShouldRunInExpandTab = false;
+    mockHookPrime = false;
+    mockLoginAtOverride = undefined;
+    mockIsLoggedIn.mockResolvedValue(false);
+    mockIsPrimeSubscriptionActive.mockResolvedValue(false);
+    mockGetPublicConfig.mockResolvedValue(openConfig);
+    setSnapshot(undefined);
+  });
+
+  it('lets a logged-out user through an entry without the login by default', async () => {
+    const result = renderAccessHook();
+    await act(async () => {
+      await expect(
+        result.current.ensureFeatureAccess({
+          featureId: EPrimeFeatures.BulkSend,
+          loginStage: 'entry',
+        }),
+      ).resolves.toEqual({
+        granted: true,
+        entitlementSource: 'freeTrial',
+        loginDeferred: true,
+      });
+    });
+    expect(mockLoginOneKeyId).not.toHaveBeenCalled();
+    expect(mockTrialResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stage: 'access',
+        result: 'granted',
+        loginDeferred: true,
+      }),
+    );
+  });
+
+  it('still asks for the login at the last step', async () => {
+    mockIsLoggedIn.mockResolvedValueOnce(false).mockResolvedValue(true);
+    mockLoginOneKeyId.mockResolvedValue(undefined);
+    const result = renderAccessHook();
+    await act(async () => {
+      await expect(
+        result.current.ensureFeatureAccess({
+          featureId: EPrimeFeatures.BulkSend,
+          trackAttempt: false,
+        }),
+      ).resolves.toEqual({ granted: true, entitlementSource: 'freeTrial' });
+    });
+    expect(mockLoginOneKeyId).toHaveBeenCalledWith(
+      expect.objectContaining({ freeTrialLoginStage: 'execution' }),
+    );
+    expect(mockLoginResult).toHaveBeenCalledWith(
+      expect.objectContaining({ result: 'success', stage: 'execution' }),
+    );
+  });
+
+  it('follows the server when it asks for the entry login', async () => {
+    mockGetPublicConfig.mockResolvedValue({ ...openConfig, loginAt: 'entry' });
+    mockLoginOneKeyId.mockRejectedValue(new PrimeLoginDialogCancelError());
+    const result = renderAccessHook();
+    await act(async () => {
+      await expect(
+        result.current.ensureFeatureAccess({
+          featureId: EPrimeFeatures.BulkSend,
+          loginStage: 'entry',
+        }),
+      ).resolves.toEqual({ granted: false });
+    });
+    expect(mockLoginOneKeyId).toHaveBeenCalledTimes(1);
+    expect(mockLoginResult).toHaveBeenCalledWith(
+      expect.objectContaining({ result: 'cancelled', stage: 'entry' }),
+    );
+  });
+
+  it('lets the dev setting force the entry login', async () => {
+    mockLoginAtOverride = 'entry';
+    mockLoginOneKeyId.mockRejectedValue(new PrimeLoginDialogCancelError());
+    const result = renderAccessHook();
+    await act(async () => {
+      await result.current.ensureFeatureAccess({
+        featureId: EPrimeFeatures.BulkSend,
+        loginStage: 'entry',
+      });
+    });
+    expect(mockLoginOneKeyId).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the entry login of bulk revoke in the extension popup', async () => {
+    mockShouldRunInExpandTab = true;
+    mockLoginOneKeyId.mockRejectedValue(
+      new PrimeLoginHandedOffToExtExpandTabError(),
+    );
+    const result = renderAccessHook();
+    await act(async () => {
+      await expect(
+        result.current.ensureFeatureAccess({
+          featureId: EPrimeFeatures.BulkRevoke,
+          loginStage: 'entry',
+        }),
+      ).resolves.toEqual({ granted: false });
+    });
+    expect(mockLoginOneKeyId).toHaveBeenCalledWith(
+      expect.objectContaining({ freeTrialLoginStage: 'entry' }),
+    );
+  });
+
+  it('saves no popup action at a deferred entry', async () => {
+    mockShouldRunInExpandTab = true;
+    const result = renderAccessHook();
+    await act(async () => {
+      await expect(
+        result.current.ensureFeatureAccess({
+          featureId: EPrimeFeatures.BulkSend,
+          loginStage: 'entry',
+          extPopup: {
+            mode: 'pendingAction',
+            action: {
+              type: EPrimeFreeTrialPendingActionType.BulkCopyAddresses,
+              networkId: 'btc--0',
+            },
+          },
+        }),
+      ).resolves.toEqual({
+        granted: true,
+        entitlementSource: 'freeTrial',
+        loginDeferred: true,
+      });
+    });
+    expect(mockSavePendingAction).not.toHaveBeenCalled();
+    expect(mockLoginOneKeyId).not.toHaveBeenCalled();
+  });
+
+  it('still opens the dashboard at an entry when the trial is not open', async () => {
+    mockGetPublicConfig.mockResolvedValue({ enabled: false, features: [] });
+    const result = renderAccessHook();
+    await act(async () => {
+      await expect(
+        result.current.ensureFeatureAccess({
+          featureId: EPrimeFeatures.BulkSend,
+          loginStage: 'entry',
+        }),
+      ).resolves.toEqual({ granted: false });
+    });
+    expect(dashboardReason()).toBe('notOpen');
+  });
+
+  it('drops a deferred entry whose context changed meanwhile', async () => {
+    const result = renderAccessHook();
+    await act(async () => {
+      await expect(
+        result.current.ensureFeatureAccess({
+          featureId: EPrimeFeatures.BulkSend,
+          loginStage: 'entry',
+          isContextValid: () => false,
+        }),
+      ).resolves.toEqual({ granted: false });
+    });
+    expect(mockLoginOneKeyId).not.toHaveBeenCalled();
   });
 });

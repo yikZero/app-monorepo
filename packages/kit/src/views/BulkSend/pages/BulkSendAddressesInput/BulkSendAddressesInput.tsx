@@ -721,6 +721,9 @@ function BaseBulkSendAddressesInput({
       const access = await ensureFeatureAccess({
         featureId: EPrimeFeatures.BulkSend,
         networkId: selectedNetworkId,
+        // Not the last step yet: a logged-out user logs in on the Review
+        // page when the login is deferred.
+        loginStage: 'entry',
         // The Next button shows its loading.
         showLoading: false,
         // Only Next is disabled while this waits: a page left or an input

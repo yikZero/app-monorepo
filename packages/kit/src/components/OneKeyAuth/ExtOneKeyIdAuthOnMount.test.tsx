@@ -19,7 +19,11 @@ const mockShowLegacyBind = jest.fn();
 const mockOpenPrimeDashboard = jest.fn();
 const mockLogLoginResult = jest.fn();
 let mockFlowInfo:
-  | { flow: EExtOneKeyIdAuthFlow; freeTrialFeatureId?: EPrimeFeatures }
+  | {
+      flow: EExtOneKeyIdAuthFlow;
+      freeTrialFeatureId?: EPrimeFeatures;
+      freeTrialLoginStage?: 'entry' | 'execution';
+    }
   | undefined;
 
 jest.mock('@onekeyhq/shared/src/platformEnv', () => ({
@@ -102,8 +106,9 @@ jest.mock('@onekeyhq/shared/src/utils/timerUtils', () => ({
 async function mountWithFlow(
   flow: EExtOneKeyIdAuthFlow,
   freeTrialFeatureId?: EPrimeFeatures,
+  freeTrialLoginStage?: 'entry' | 'execution',
 ) {
-  mockFlowInfo = { flow, freeTrialFeatureId };
+  mockFlowInfo = { flow, freeTrialFeatureId, freeTrialLoginStage };
   render(<ExtOneKeyIdAuthOnMount />);
   await act(async () => {
     for (let i = 0; i < 10; i += 1) {
@@ -163,7 +168,30 @@ describe('ExtOneKeyIdAuthOnMount free-trial hand-off', () => {
       featureName: EPrimeFeatures.BulkCopyAddresses,
       featureId: EPrimeFeatures.BulkCopyAddresses,
       result: 'success',
+      // A relay without a stage comes from an entry login.
+      stage: 'entry',
     });
+  });
+
+  it('reports a last-step login the popup handed off with its stage', async () => {
+    mockLoginOneKeyId.mockResolvedValue(undefined);
+
+    await mountWithFlow(
+      EExtOneKeyIdAuthFlow.Login,
+      EPrimeFeatures.AddressRiskCheck,
+      'execution',
+    );
+
+    expect(mockLoginOneKeyId).toHaveBeenCalledWith(
+      expect.objectContaining({ freeTrialLoginStage: 'execution' }),
+    );
+    expect(mockLogLoginResult).toHaveBeenCalledWith({
+      featureName: EPrimeFeatures.AddressRiskCheck,
+      featureId: EPrimeFeatures.AddressRiskCheck,
+      result: 'success',
+      stage: 'execution',
+    });
+    expect(mockRunPendingAction).toHaveBeenCalledTimes(1);
   });
 
   it('opens the dashboard of the saved action after Get Prime', async () => {

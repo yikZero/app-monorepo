@@ -27,6 +27,7 @@ import type {
   IOneKeyIdAuthFailureStep,
   IOneKeyIdAuthFailureTrigger,
 } from '@onekeyhq/shared/src/utils/sensitiveErrorMessageUtils';
+import type { IPrimeFreeTrialLoginStage } from '@onekeyhq/shared/types/prime/primeFreeTrialTypes';
 import type {
   IPrimeGiftDiscoveryChannel,
   IPrimeGiftDiscoveryOptionSet,
@@ -358,6 +359,9 @@ export class PrimeSubscriptionScene extends BaseScene {
     featureName: EPrimeFeatures;
     featureId: EPrimeFeatures;
     result: IPrimeFreeTrialLoginResult;
+    // entry: asked on the feature entry (the old flow); execution: asked at
+    // the last step, right before the metered action runs.
+    stage: IPrimeFreeTrialLoginStage;
   }) {
     return params;
   }

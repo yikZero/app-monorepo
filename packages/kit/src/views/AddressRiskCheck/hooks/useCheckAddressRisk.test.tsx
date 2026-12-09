@@ -30,6 +30,10 @@ const mockGetCheck = jest.fn<
 const mockAddressRiskCheckSuccess = jest.fn<void, [unknown]>();
 const mockHandleFreeTrialError = jest.fn<unknown, [unknown]>();
 const mockShowActiveRejectedFeedback = jest.fn<void, [unknown]>();
+const mockEnsureFeatureAccess = jest.fn<
+  Promise<{ granted: boolean; entitlementSource?: string }>,
+  [unknown]
+>();
 let mockCachedAccess: { status: string; resetAt?: number } = {
   status: 'available',
 };
@@ -50,6 +54,7 @@ jest.mock('../../Prime/hooks/usePrimeFeatureAccess', () => ({
     getCachedAccess: () => mockCachedAccess,
     showActiveRejectedFeedback: (params: unknown) =>
       mockShowActiveRejectedFeedback(params),
+    ensureFeatureAccess: (params: unknown) => mockEnsureFeatureAccess(params),
   }),
 }));
 
@@ -415,6 +420,64 @@ describe('useCheckAddressRisk', () => {
     expect(mockShowActiveRejectedFeedback).not.toHaveBeenCalled();
     // Picked from the history: no lookup needed.
     expect(mockGetCheck).not.toHaveBeenCalled();
+  });
+
+  it('asks a logged-out user to log in on the press, before the check runs', async () => {
+    mockCachedAccess = { status: 'loginRequired' };
+    mockEnsureFeatureAccess.mockResolvedValue({
+      granted: true,
+      entitlementSource: 'freeTrial',
+    });
+    const { result } = renderHook(() => useCheckAddressRisk());
+
+    await act(async () => {
+      await result.current.checkRisk({
+        networkId: riskResult.networkId,
+        address: riskResult.address,
+        entryPoint: 'inputManual',
+      });
+    });
+
+    expect(mockEnsureFeatureAccess).toHaveBeenCalledWith(
+      expect.objectContaining({
+        featureId: 'AddressRiskCheck',
+        loginStage: 'execution',
+        trackAttempt: false,
+        // The popup hands the login off with the address to check.
+        extPopup: {
+          mode: 'pendingAction',
+          action: {
+            type: 'AddressRiskCheck',
+            networkId: riskResult.networkId,
+            address: riskResult.address,
+          },
+        },
+      }),
+    );
+    expect(mockEnsureFeatureAccess.mock.invocationCallOrder[0]).toBeLessThan(
+      mockPush.mock.invocationCallOrder[0],
+    );
+    expect(mockCheckAddressRisk).not.toHaveBeenCalled();
+  });
+
+  it('opens no result page when the login is cancelled', async () => {
+    mockCachedAccess = { status: 'loginRequired' };
+    mockEnsureFeatureAccess.mockResolvedValue({ granted: false });
+    const { result } = renderHook(() => useCheckAddressRisk());
+
+    await act(async () => {
+      await result.current.checkRisk({
+        networkId: riskResult.networkId,
+        address: riskResult.address,
+        entryPoint: 'inputManual',
+      });
+    });
+
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockCheckAddressRisk).not.toHaveBeenCalled();
+    expect(mockTrialResult).toHaveBeenCalledWith(
+      expect.objectContaining({ stage: 'access', result: 'cancelled' }),
+    );
   });
 
   it('does nothing when the user left the page during the history lookup', async () => {

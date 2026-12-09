@@ -81,10 +81,22 @@ export type IPrimeFreeTrialPublicFeature = {
   monthlyQuota: number;
 };
 
+// Where a logged-out user is asked to log in to a free use: at the feature
+// entry, or at the last step, right before the metered action runs.
+export type IPrimeFreeTrialLoginStage = 'entry' | 'execution';
+
+export function isPrimeFreeTrialLoginStage(
+  value: unknown,
+): value is IPrimeFreeTrialLoginStage {
+  return value === 'entry' || value === 'execution';
+}
+
 // GET /prime/v1/free-trial/features
 export type IPrimeFreeTrialPublicConfig = {
   enabled: boolean;
   features: IPrimeFreeTrialPublicFeature[];
+  // Remote switch of the login timing; omitted means the client default.
+  loginAt?: IPrimeFreeTrialLoginStage;
 };
 
 // Live reservations of a count feature: uses started and not yet finished or
@@ -288,6 +300,8 @@ export type IPrimeFreeTrialPendingAction = {
   accountId?: string;
   indexedAccountId?: string;
   networkId?: string;
+  // Address risk check: the address the user asked to check (public data).
+  address?: string;
   createdAt: number;
   expiresAt: number;
 };

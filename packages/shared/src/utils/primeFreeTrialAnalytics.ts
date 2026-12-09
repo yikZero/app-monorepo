@@ -27,6 +27,8 @@ export type IPrimeFreeTrialResultParams = IPrimeFreeTrialAttemptParams & {
   rejectionSource?: 'client' | 'server';
   // Explicit correction when a late broadcast upgrades an unsettled result.
   previousResult?: IPrimeFreeTrialAttemptResult;
+  // An entry let a logged-out user in; the login is asked at the last step.
+  loginDeferred?: true;
 };
 
 // Distinct client events: never impersonate the server's reservation/usage
@@ -51,6 +53,7 @@ export function createPrimeFreeTrialAttempt({
     finish(
       result: IPrimeFreeTrialAttemptResult,
       rejectionSource?: 'client' | 'server',
+      extra?: { loginDeferred?: boolean },
     ) {
       if (finished) return;
       finished = true;
@@ -59,6 +62,7 @@ export function createPrimeFreeTrialAttempt({
         source: 'client',
         result,
         ...(rejectionSource ? { rejectionSource } : {}),
+        ...(extra?.loginDeferred ? { loginDeferred: true as const } : {}),
       });
     },
   };

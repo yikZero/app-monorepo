@@ -47,6 +47,7 @@ import networkUtils from '@onekeyhq/shared/src/utils/networkUtils';
 import { swrKeys } from '@onekeyhq/shared/src/utils/swrCacheUtils';
 import timerUtils from '@onekeyhq/shared/src/utils/timerUtils';
 import type { IBatchCreateAccount } from '@onekeyhq/shared/types/account';
+import { EPrimeFreeTrialPendingActionType } from '@onekeyhq/shared/types/prime/primeFreeTrialTypes';
 
 import backgroundApiProxy from '../../../background/instance/backgroundApiProxy';
 import { ControlledNetworkSelectorTrigger } from '../../../components/AccountSelector';
@@ -66,6 +67,8 @@ import {
 import { BulkCopyAddressesTestIDs } from '../testIDs';
 import { buildBulkCopyByAccountsFlowParams } from '../utils/buildBulkCopyByAccountsParams';
 import { computeBulkCopyByAccountsViewState } from '../utils/bulkCopyAddressesViewState';
+
+import type { IPrimeFeatureAccessExtPopupMode } from '../../Prime/hooks/usePrimeFeatureAccess';
 
 enum EBulkCopyType {
   Account = 'account',
@@ -933,6 +936,19 @@ function BulkCopyAddresses({
 
   const handleExportAddressesImpl = useCallback(
     async ({ exportWithoutDevice }: { exportWithoutDevice?: boolean }) => {
+      // Extension popup: a login asked by the start is handed off to the
+      // expand tab, which reopens this page for the same wallet and network.
+      const startUsageExtPopup: IPrimeFeatureAccessExtPopupMode | undefined =
+        selectedNetworkId
+          ? {
+              mode: 'pendingAction',
+              action: {
+                type: EPrimeFreeTrialPendingActionType.BulkCopyAddresses,
+                walletId: selectedWalletId ?? '',
+                networkId: selectedNetworkId,
+              },
+            }
+          : undefined;
       if (copyType === EBulkCopyType.Account) {
         let enumeratedAccounts = networkAccountsByDeriveType;
         let enumeratedNetworkAccounts = networkAccounts;
@@ -952,6 +968,7 @@ function BulkCopyAddresses({
         const usage = await startUsage({
           networkId: selectedNetworkId,
           isCallerGone: () => isUnmountedRef.current,
+          extPopup: startUsageExtPopup,
         });
         if (usage.status === 'rejected' || usage.status === 'error') {
           return;
@@ -998,6 +1015,7 @@ function BulkCopyAddresses({
         const usage = await startUsage({
           networkId: selectedNetworkId,
           isCallerGone: () => isUnmountedRef.current,
+          extPopup: startUsageExtPopup,
         });
         if (usage.status === 'rejected' || usage.status === 'error') {
           return;

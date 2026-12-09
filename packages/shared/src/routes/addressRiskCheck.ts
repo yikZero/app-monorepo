@@ -9,6 +9,10 @@ export type IModalAddressRiskCheckParamList = {
     | {
         // Active network when the modal was opened; pre-selected if supported.
         networkId?: string;
+        // Extension expand tab after a login handed off from the popup: the
+        // address the user pressed "Check" for. It is filled in and checked
+        // once it validates.
+        address?: string;
       }
     | undefined;
   // The page shows the loading and runs the check itself.
