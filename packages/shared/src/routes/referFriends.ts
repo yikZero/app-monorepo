@@ -1,6 +1,7 @@
 import type {
   IPrizeClaimConfig,
   IPrizeClaimRecord,
+  IPrizeItem,
 } from '../referralCode/prizeClaim';
 import type {
   IBtcRewardHistoryItem,
@@ -128,6 +129,7 @@ export type IModalReferFriendsParamList = {
     config: IPrizeClaimConfig;
   };
   [EModalReferFriendsRoutes.PrizeClaimSuccess]: {
+    prize: IPrizeItem;
     title: string;
     description?: string;
   };
