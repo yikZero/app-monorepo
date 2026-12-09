@@ -38,11 +38,12 @@ let mockCachedAccess: { status: string; resetAt?: number } = {
   status: 'available',
 };
 
+let mockPrimeLoggedIn = true;
 jest.mock('@onekeyhq/kit-bg/src/states/jotai/atoms/prime', () => ({
   usePrimePersistAtom: () => [
     {
-      isLoggedIn: true,
-      isLoggedInOnServer: true,
+      isLoggedIn: mockPrimeLoggedIn,
+      isLoggedInOnServer: mockPrimeLoggedIn,
       primeSubscription: undefined,
     },
   ],
@@ -111,6 +112,7 @@ jest.mock('@onekeyhq/shared/src/logger/logger', () => ({
         primeFreeTrialResult: (params: unknown) => {
           mockTrialResult(params);
         },
+        primeFreeTrialTrace: () => undefined,
       },
       usage: {
         addressRiskCheckSuccess: (params: unknown) =>
@@ -146,6 +148,7 @@ beforeEach(() => {
   mockCurrentRouteKey = 'input';
   mockWait.mockImplementation(() => Promise.resolve());
   mockCachedAccess = { status: 'available' };
+  mockPrimeLoggedIn = true;
   mockCheckAddressRisk.mockResolvedValue(riskResult);
   mockAddCheck.mockResolvedValue(undefined);
   mockGetCheck.mockResolvedValue(undefined);
@@ -423,6 +426,7 @@ describe('useCheckAddressRisk', () => {
   });
 
   it('asks a logged-out user to log in on the press, before the check runs', async () => {
+    mockPrimeLoggedIn = false;
     mockCachedAccess = { status: 'loginRequired' };
     mockEnsureFeatureAccess.mockResolvedValue({
       granted: true,
@@ -461,6 +465,7 @@ describe('useCheckAddressRisk', () => {
   });
 
   it('opens no result page when the login is cancelled', async () => {
+    mockPrimeLoggedIn = false;
     mockCachedAccess = { status: 'loginRequired' };
     mockEnsureFeatureAccess.mockResolvedValue({ granted: false });
     const { result } = renderHook(() => useCheckAddressRisk());
@@ -477,6 +482,69 @@ describe('useCheckAddressRisk', () => {
     expect(mockCheckAddressRisk).not.toHaveBeenCalled();
     expect(mockTrialResult).toHaveBeenCalledWith(
       expect.objectContaining({ stage: 'access', result: 'cancelled' }),
+    );
+  });
+
+  it('logs a logged-out user in even when the snapshot reads not open', async () => {
+    // A history result must not let a logged-out press reach the check.
+    mockPrimeLoggedIn = false;
+    mockCachedAccess = { status: 'notOpen' };
+    mockGetCheck.mockResolvedValue({ result: historyResult });
+    mockEnsureFeatureAccess.mockResolvedValue({ granted: false });
+    const { result } = renderHook(() => useCheckAddressRisk());
+
+    await act(async () => {
+      await result.current.checkRisk({
+        networkId: riskResult.networkId,
+        address: riskResult.address,
+        entryPoint: 'inputManual',
+      });
+    });
+
+    expect(mockEnsureFeatureAccess).toHaveBeenCalledTimes(1);
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('records a Prime login on the press as unlimited', async () => {
+    mockPrimeLoggedIn = false;
+    mockCachedAccess = { status: 'loginRequired' };
+    mockEnsureFeatureAccess.mockResolvedValue({
+      granted: true,
+      entitlementSource: 'prime',
+    });
+    const { result } = renderHook(() => useCheckAddressRisk());
+
+    await act(async () => {
+      await result.current.checkRisk({
+        networkId: riskResult.networkId,
+        address: riskResult.address,
+        entryPoint: 'inputManual',
+      });
+    });
+
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockTrialResult).toHaveBeenCalledWith(
+      expect.objectContaining({ stage: 'access', result: 'unlimited' }),
+    );
+  });
+
+  it('records a failed login gate and stays on the page', async () => {
+    mockPrimeLoggedIn = false;
+    mockCachedAccess = { status: 'loginRequired' };
+    mockEnsureFeatureAccess.mockRejectedValue(new Error('bg down'));
+    const { result } = renderHook(() => useCheckAddressRisk());
+
+    await act(async () => {
+      await result.current.checkRisk({
+        networkId: riskResult.networkId,
+        address: riskResult.address,
+        entryPoint: 'inputManual',
+      });
+    });
+
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockTrialResult).toHaveBeenCalledWith(
+      expect.objectContaining({ stage: 'access', result: 'failed' }),
     );
   });
 

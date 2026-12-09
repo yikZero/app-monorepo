@@ -36,21 +36,15 @@ jest.mock('@onekeyhq/components', () => {
     SizableText: ({
       children,
       onPress,
+      textDecorationStyle,
     }: {
       children?: ReactNode;
       onPress?: () => void;
-    }) => React.createElement('span', { onClick: onPress }, children),
-    DashText: ({
-      children,
-      leadingText,
-    }: {
-      children?: ReactNode;
-      leadingText?: ReactNode;
+      textDecorationStyle?: string;
     }) =>
       React.createElement(
         'span',
-        { 'data-dash-text': 'true' },
-        leadingText,
+        { onClick: onPress, 'data-decoration': textDecorationStyle },
         children,
       ),
   };
@@ -319,7 +313,9 @@ describe('PrimeFreeTrialRemainingHint, logged out', () => {
     );
     expect(container.textContent).toBe('登录后每月可免费体验 3 次。了解 Prime');
     // The link is dashed, like the one in the login dialog.
-    expect(container.querySelector('[data-dash-text]')).not.toBeNull();
+    expect(
+      container.querySelector('[data-decoration="dashed"]')?.textContent,
+    ).toBe('了解 Prime');
 
     act(() => {
       screen.getByText('了解 Prime').click();
