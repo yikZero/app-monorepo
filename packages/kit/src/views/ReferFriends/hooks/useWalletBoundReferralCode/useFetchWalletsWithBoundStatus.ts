@@ -207,8 +207,8 @@ export function useFetchWalletsWithBoundStatus() {
 
   // A failed read must end the loading state: rethrowing would keep the
   // result undefined, which callers can only show as loading. A refresh that
-  // fails keeps the list already loaded, so callers that ignore the flag
-  // (the manual invite-code dialog) are not left without wallets.
+  // fails keeps the list already loaded, so a dialog that can still bind one
+  // of them is not taken away from the user.
   // Only the latest read may become the list kept: an older read that
   // settles late must not bring back wallets a newer one dropped.
   const keptRef = useRef<{

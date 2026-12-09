@@ -39,6 +39,7 @@ import { ReferFriendsTestIDs } from '../../testIDs';
 import {
   AllWalletsBoundEmpty,
   AllWalletsUnavailableEmpty,
+  WalletsLoadFailedEmpty,
 } from './AllWalletsBoundEmpty';
 import { NoWalletEmpty } from './NoWalletEmpty';
 import { isBindWindowExpiredError } from './referralBindStatusUtils';
@@ -218,8 +219,12 @@ export function InviteCodeDialog({
   }, [inviteeDiscount, postConfig]);
 
   const getReferralCodeWalletInfo = useGetReferralCodeWalletInfo();
-  const { walletsWithStatus, isLoading: isLoadingWallets } =
-    useFetchWalletsWithBoundStatus();
+  const {
+    walletsWithStatus,
+    isWalletReadFailed,
+    isLoading: isLoadingWallets,
+    refreshWalletsWithStatus,
+  } = useFetchWalletsWithBoundStatus();
 
   // The wallet the user picked; until then, the one the dialog opened with.
   const [pickedWalletId, setSelectedWalletId] = useState<string | undefined>(
@@ -278,6 +283,14 @@ export function InviteCodeDialog({
       };
     });
   }, [walletsWithStatus, intl]);
+
+  // Same rule as the accept-invite dialog: a failed read only matters when
+  // nothing left in the list can bind, since the wallet left out may be one
+  // that can. A first read that failed leaves no list at all.
+  const isWalletsLoadFailed =
+    isWalletReadFailed &&
+    (walletsWithStatus === undefined ||
+      walletsWithStatus.every((w) => isUnavailableToBind(w.status)));
 
   // Check if data is ready (loaded and not undefined)
   const isDataReady = !isLoadingWallets && walletsWithStatus !== undefined;
@@ -448,6 +461,10 @@ export function InviteCodeDialog({
       source,
     ],
   );
+
+  if (isWalletsLoadFailed) {
+    return <WalletsLoadFailedEmpty onRetry={refreshWalletsWithStatus} />;
+  }
 
   // Loading state - show spinner until all data is ready
   if (!isDataReady) {

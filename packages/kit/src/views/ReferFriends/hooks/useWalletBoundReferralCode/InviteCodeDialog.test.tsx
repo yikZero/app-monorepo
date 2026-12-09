@@ -45,7 +45,10 @@ const mockInviteCodeDialogBag = globalThis as typeof globalThis & {
     fetchReturn: {
       walletsWithStatus: IWalletWithReferralBindStatus[] | undefined;
       isLoading: boolean;
+      isWalletReadFailed?: boolean;
+      refreshWalletsWithStatus?: () => Promise<unknown>;
     };
+    retry?: () => Promise<unknown>;
     selectProps?: ISelectProps;
     footerProps?: IFooterProps;
   };
@@ -147,6 +150,14 @@ jest.mock('@onekeyhq/kit/src/hooks/useSignatureConfirm', () => ({
 jest.mock('./AllWalletsBoundEmpty', () => ({
   AllWalletsBoundEmpty: () => <div data-testid="all-bound" />,
   AllWalletsUnavailableEmpty: () => <div data-testid="all-unavailable" />,
+  WalletsLoadFailedEmpty: ({
+    onRetry,
+  }: {
+    onRetry: () => Promise<unknown>;
+  }) => {
+    getMockBag().retry = onRetry;
+    return <div data-testid="wallets-load-failed" />;
+  },
 }));
 
 jest.mock('./NoWalletEmpty', () => ({
@@ -263,6 +274,91 @@ describe('InviteCodeDialog', () => {
 
     expect(screen.getByTestId('all-unavailable')).toBeTruthy();
     expect(getMockBag().selectProps).toBeUndefined();
+  });
+
+  // OK-68818: a failed first read left the list undefined, which the dialog
+  // could only show as loading.
+  it('offers a retry when the wallet list cannot be read', async () => {
+    const refreshWalletsWithStatus = jest.fn(async () => undefined);
+    getMockBag().fetchReturn = {
+      isLoading: false,
+      walletsWithStatus: undefined,
+      isWalletReadFailed: true,
+      refreshWalletsWithStatus,
+    };
+
+    render(<InviteCodeDialog confirmBindReferralCode={jest.fn()} />);
+
+    expect(screen.getByTestId('wallets-load-failed')).toBeTruthy();
+    expect(screen.queryByTestId('spinner')).toBeNull();
+    await getMockBag().retry?.();
+    expect(refreshWalletsWithStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['no wallet', []],
+    [
+      'all bound',
+      [
+        {
+          wallet: createWallet('hd-bound'),
+          walletInfo: createWalletInfo(createWallet('hd-bound')),
+          isBound: true,
+          status: 'bound' as const,
+        },
+      ],
+    ],
+    [
+      'every wallet unavailable',
+      [
+        {
+          wallet: createWallet('hd-unknown'),
+          walletInfo: createWalletInfo(createWallet('hd-unknown')),
+          isBound: false,
+          status: 'unknown' as const,
+        },
+      ],
+    ],
+  ])(
+    'does not report %s when a wallet left out could not be read',
+    (_case, walletsWithStatus) => {
+      getMockBag().fetchReturn = {
+        isLoading: false,
+        walletsWithStatus,
+        isWalletReadFailed: true,
+        refreshWalletsWithStatus: jest.fn(async () => undefined),
+      };
+
+      render(<InviteCodeDialog confirmBindReferralCode={jest.fn()} />);
+
+      expect(screen.getByTestId('wallets-load-failed')).toBeTruthy();
+      expect(screen.queryByTestId('no-wallet')).toBeNull();
+      expect(screen.queryByTestId('all-bound')).toBeNull();
+      expect(screen.queryByTestId('all-unavailable')).toBeNull();
+    },
+  );
+
+  it('keeps the form when a wallet that can bind is still listed', () => {
+    const bindableWallet = createWallet('hd-bindable');
+    getMockBag().fetchReturn = {
+      isLoading: false,
+      walletsWithStatus: [
+        {
+          wallet: bindableWallet,
+          walletInfo: createWalletInfo(bindableWallet),
+          isBound: false,
+          bindable: true,
+          status: 'bindable',
+        },
+      ],
+      isWalletReadFailed: true,
+      refreshWalletsWithStatus: jest.fn(async () => undefined),
+    };
+
+    render(<InviteCodeDialog confirmBindReferralCode={jest.fn()} />);
+
+    expect(screen.queryByTestId('wallets-load-failed')).toBeNull();
+    expect(getMockBag().selectProps?.value).toBe('hd-bindable');
   });
 
   it.each([

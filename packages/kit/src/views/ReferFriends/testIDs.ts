@@ -86,4 +86,5 @@ export const ReferFriendsTestIDs = {
   // --- Wallet bound empty states ---
   allWalletsUnavailableCreateWalletBtn:
     'refer-friends-all-wallets-unavailable-create-wallet-btn',
+  walletsLoadFailedRetryBtn: 'refer-friends-wallets-load-failed-retry-btn',
 } as const;

@@ -1,3 +1,5 @@
+import { useCallback, useState } from 'react';
+
 import { useIntl } from 'react-intl';
 
 import { Button, Dialog, Empty, YStack } from '@onekeyhq/components';
@@ -43,6 +45,48 @@ export function AllWalletsBoundEmpty() {
           }}
         >
           {intl.formatMessage({ id: ETranslations.global_create_wallet })}
+        </Button>
+      </YStack>
+      <Dialog.Footer showConfirmButton={false} showCancelButton={false} />
+    </>
+  );
+}
+
+// The wallet list, or a wallet's account, could not be read and nothing
+// left can bind: the wallet left out may be one that can, so this offers a
+// retry rather than "no wallet" or "all bound".
+export function WalletsLoadFailedEmpty({
+  onRetry,
+}: {
+  onRetry: () => Promise<unknown>;
+}) {
+  const intl = useIntl();
+  const [isRetrying, setIsRetrying] = useState(false);
+  const handleRetry = useCallback(async () => {
+    setIsRetrying(true);
+    try {
+      await onRetry();
+    } finally {
+      setIsRetrying(false);
+    }
+  }, [onRetry]);
+
+  return (
+    <>
+      <YStack flex={1} jc="center" ai="center" py="$10">
+        <Empty
+          icon="WalletOutline"
+          title={intl.formatMessage({
+            id: ETranslations.referral_accept_invite_wallets_load_failed__msg,
+          })}
+        />
+        <Button
+          testID={ReferFriendsTestIDs.walletsLoadFailedRetryBtn}
+          mt="$5"
+          loading={isRetrying}
+          onPress={handleRetry}
+        >
+          {intl.formatMessage({ id: ETranslations.global_retry })}
         </Button>
       </YStack>
       <Dialog.Footer showConfirmButton={false} showCancelButton={false} />
