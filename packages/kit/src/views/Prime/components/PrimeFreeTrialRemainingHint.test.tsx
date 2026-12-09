@@ -46,7 +46,13 @@ jest.mock('@onekeyhq/components', () => {
     }: {
       children?: ReactNode;
       leadingText?: ReactNode;
-    }) => React.createElement('span', null, leadingText, children),
+    }) =>
+      React.createElement(
+        'span',
+        { 'data-dash-text': 'true' },
+        leadingText,
+        children,
+      ),
   };
 });
 
@@ -312,6 +318,8 @@ describe('PrimeFreeTrialRemainingHint, logged out', () => {
       <PrimeFreeTrialRemainingHint featureId={EPrimeFeatures.BulkSend} />,
     );
     expect(container.textContent).toBe('登录后每月可免费体验 3 次。了解 Prime');
+    // The link is dashed, like the one in the login dialog.
+    expect(container.querySelector('[data-dash-text]')).not.toBeNull();
 
     act(() => {
       screen.getByText('了解 Prime').click();
