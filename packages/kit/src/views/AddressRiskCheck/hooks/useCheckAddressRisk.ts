@@ -16,11 +16,17 @@ import {
   type IModalAddressRiskCheckParamList,
 } from '@onekeyhq/shared/src/routes/addressRiskCheck';
 import { EPrimeFeatures } from '@onekeyhq/shared/src/routes/prime';
-import { createPrimeFreeTrialAttempt } from '@onekeyhq/shared/src/utils/primeFreeTrialAnalytics';
+import {
+  createPrimeFreeTrialAttempt,
+  getPrimeFreeTrialAccessDeniedResult,
+} from '@onekeyhq/shared/src/utils/primeFreeTrialAnalytics';
 import { getPrimeFreeTrialError } from '@onekeyhq/shared/src/utils/primeFreeTrialUtils';
 import timerUtils from '@onekeyhq/shared/src/utils/timerUtils';
 import type { IAddressRiskCheckResult } from '@onekeyhq/shared/types/addressRiskCheck';
-import { PRIME_FREE_TRIAL_QUOTA_EXHAUSTED_CODE } from '@onekeyhq/shared/types/prime/primeFreeTrialTypes';
+import {
+  EPrimeFreeTrialPendingActionType,
+  PRIME_FREE_TRIAL_QUOTA_EXHAUSTED_CODE,
+} from '@onekeyhq/shared/types/prime/primeFreeTrialTypes';
 
 import { usePrimeFeatureAccess } from '../../Prime/hooks/usePrimeFeatureAccess';
 import { getPrimeEntitlementSource } from '../../Prime/utils/primeFreeTrialAccess';
@@ -166,12 +172,13 @@ const OPEN_RESULT_GUARD_MS = 1000;
 // manually entered address of a free user whose local snapshot is used up or
 // not open gets the feedback on the press instead, unless it has a history
 // result to show. Addresses picked from the history or recent list always
-// have one.
+// have one. A logged-out user (the entry deferred the login to this press)
+// logs in here, before the metered check runs.
 export function useCheckAddressRisk() {
   const navigation = useAppNavigation();
   // The input or history page the press came from.
   const reactNavigation = useNavigation();
-  const { getCachedAccess, showActiveRejectedFeedback } =
+  const { getCachedAccess, showActiveRejectedFeedback, ensureFeatureAccess } =
     usePrimeFeatureAccess();
   const lastOpenedAtRef = useRef(0);
 
@@ -198,6 +205,38 @@ export function useCheckAddressRisk() {
               stage: 'access',
             })
           : undefined;
+      if (access.status === 'loginRequired') {
+        // Extension popup: the login is handed off to the expand tab, which
+        // reopens the input page with this address and checks it.
+        const gate = await ensureFeatureAccess({
+          featureId: EPrimeFeatures.AddressRiskCheck,
+          networkId,
+          trackAttempt: false,
+          loginStage: 'execution',
+          isContextValid: () => reactNavigation.isFocused(),
+          extPopup: {
+            mode: 'pendingAction',
+            action: {
+              type: EPrimeFreeTrialPendingActionType.AddressRiskCheck,
+              networkId,
+              address,
+            },
+          },
+          onAttemptDenied: (reason) =>
+            attempt?.finish(
+              getPrimeFreeTrialAccessDeniedResult(reason),
+              reason === 'exhausted' || reason === 'notOpen'
+                ? 'client'
+                : undefined,
+            ),
+        });
+        if (!gate.granted) {
+          attempt?.finish('cancelled');
+          return;
+        }
+        // A used-up quota of the new login is judged by the check itself
+        // (90600 before any paid lookup), like an unknown quota.
+      }
       if (
         entryPoint === 'inputManual' &&
         (access.status === 'exhausted' || access.status === 'notOpen')
@@ -225,7 +264,13 @@ export function useCheckAddressRisk() {
         showMoreAnalysis: true,
       });
     },
-    [getCachedAccess, navigation, reactNavigation, showActiveRejectedFeedback],
+    [
+      ensureFeatureAccess,
+      getCachedAccess,
+      navigation,
+      reactNavigation,
+      showActiveRejectedFeedback,
+    ],
   );
 
   return { checkRisk };

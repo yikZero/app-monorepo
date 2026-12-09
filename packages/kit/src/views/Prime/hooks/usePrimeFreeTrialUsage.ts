@@ -27,6 +27,8 @@ import { getPrimeFreeTrialErrorToastTitle } from '../utils/primeFreeTrialAccess'
 
 import { usePrimeFeatureAccess } from './usePrimeFeatureAccess';
 
+import type { IPrimeFeatureAccessExtPopupMode } from './usePrimeFeatureAccess';
+
 export type IPrimeFreeTrialUsageStartOutcome =
   // Prime (locally or on the server): run without any metering.
   | { status: 'notMetered' }
@@ -130,11 +132,15 @@ export function usePrimeFreeTrialUsage({
     async ({
       networkId,
       isCallerGone,
+      extPopup,
     }: {
       networkId?: string;
       // True once the page that starts has closed: a use granted meanwhile
       // is released, and the caller is told not to run.
       isCallerGone?: () => boolean;
+      // Extension popup: the action the expand tab continues after the
+      // login detour hands the login off.
+      extPopup?: IPrimeFeatureAccessExtPopupMode;
     } = {}): Promise<IPrimeFreeTrialUsageStartOutcome> => {
       if (isPrimeSubscriptionActive) {
         return { status: 'notMetered' };
@@ -145,8 +151,9 @@ export function usePrimeFreeTrialUsage({
       });
       await waitForPendingSettles(featureId);
       // `allowLogin`: at most one login detour. The background reports a
-      // missing login (e.g. the token was cleared after the page opened);
-      // the unified gate asks the user to log in, then start runs once more.
+      // missing login (the entry deferred it to this last step, or the token
+      // was cleared after the page opened); the unified gate asks the user
+      // to log in, then start runs once more.
       const startOnce = async (
         allowLogin: boolean,
       ): Promise<IPrimeFreeTrialUsageStartOutcome> => {
@@ -174,6 +181,8 @@ export function usePrimeFreeTrialUsage({
               featureId,
               networkId,
               trackAttempt: false,
+              loginStage: 'execution',
+              extPopup,
               onAttemptDenied: (reason) =>
                 attempt.finish(
                   getPrimeFreeTrialAccessDeniedResult(reason),

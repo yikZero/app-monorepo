@@ -91,7 +91,9 @@ export function usePrimeFreeTrialPendingActionRunner() {
       }
       navigation.pushModal(EModalRoutes.AddressRiskCheckModal, {
         screen: EModalAddressRiskCheckRoutes.AddressRiskCheckInput,
-        params: { networkId: action.networkId },
+        // An address comes from a "Check" press in the popup: the input
+        // page fills it in and checks it.
+        params: { networkId: action.networkId, address: action.address },
       });
     }
   }, [ensureFeatureAccess, navigation]);

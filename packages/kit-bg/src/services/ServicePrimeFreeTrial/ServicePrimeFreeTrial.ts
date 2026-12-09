@@ -47,6 +47,7 @@ import {
   PRIME_FREE_TRIAL_USAGE_REJECTED_CODE,
   buildPrimeFreeTrialUsageRecordKey,
   isPrimeFreeTrialFeatureId,
+  isPrimeFreeTrialLoginStage,
   isPrimeFreeTrialUsageRecordReportable,
 } from '@onekeyhq/shared/types/prime/primeFreeTrialTypes';
 
@@ -196,6 +197,9 @@ function normalizePublicConfig(
       unit: item.unit === 'token' ? 'token' : 'count',
       monthlyQuota: Number(item.monthlyQuota) || 0,
     })),
+    ...(isPrimeFreeTrialLoginStage(config?.loginAt)
+      ? { loginAt: config.loginAt }
+      : {}),
   };
 }
 

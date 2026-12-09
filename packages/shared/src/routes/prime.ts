@@ -59,7 +59,9 @@ export enum EPrimeFeatures {
 export type IPrimeDashboardFreeTrialReason =
   | 'exhausted'
   | 'notOpen'
-  | 'loginDialog';
+  | 'loginDialog'
+  // "Explore Prime" of the logged-out hint on a free-use feature page.
+  | 'entryHint';
 
 export type IPrimeParamList = {
   [EPrimePages.PrimeDashboard]: {

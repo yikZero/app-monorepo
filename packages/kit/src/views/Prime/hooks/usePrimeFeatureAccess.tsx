@@ -29,6 +29,7 @@ import timerUtils from '@onekeyhq/shared/src/utils/timerUtils';
 import type {
   IPrimeFreeTrialError,
   IPrimeFreeTrialFeatureId,
+  IPrimeFreeTrialLoginStage,
   IPrimeFreeTrialNotOpenReason,
   IPrimeFreeTrialPendingAction,
   IPrimeFreeTrialReservation,
@@ -46,6 +47,7 @@ import {
 } from '../utils/primeFreeTrialAccess';
 import { getPrimeFreeTrialNoticeCopy } from '../utils/primeFreeTrialCopy';
 
+import { usePrimeFreeTrialLoginAtResolver } from './usePrimeFreeTrialLoginAt';
 import { usePrimeFreeTrialUpgrade } from './usePrimeFreeTrialUpgrade';
 
 import type { IPrimeFreeTrialAccess } from '../utils/primeFreeTrialAccess';
@@ -66,6 +68,8 @@ export type IPrimeFeatureAccessResult =
       // Extension popup only: the feature opens the expand tab, which runs
       // the login and page-level gate itself.
       deferredToExpandTab?: boolean;
+      // An entry let a logged-out user in: the last step asks for the login.
+      loginDeferred?: boolean;
     }
   | { granted: false };
 
@@ -130,6 +134,7 @@ export function usePrimeFeatureAccess() {
   );
 
   const { openPrimeDashboard, getPrime } = usePrimeFreeTrialUpgrade();
+  const resolveLoginAt = usePrimeFreeTrialLoginAtResolver();
 
   const renderGetPrimeButton = useCallback(
     ({
@@ -425,6 +430,9 @@ export function usePrimeFeatureAccess() {
    * - Prime: granted right away, no free-trial request.
    * - Travel mode: legacy Prime behavior (dashboard).
    * - Logged out: open trial -> log in, then continue; not open -> dashboard.
+   *   An entry (`loginStage: 'entry'`) lets the user in without the login
+   *   when the login timing is 'execution': the last step (usage start, the
+   *   metered request) asks for it instead.
    * - Logged-in free user, judged right away on the local quota snapshot
    *   (never waiting for a request, so the answer never lands after the user
    *   moved on): used up -> the dashboard and a toast; not open -> the
@@ -448,8 +456,13 @@ export function usePrimeFeatureAccess() {
       onAttemptDenied,
       showLoading = true,
       loginOnly = false,
+      loginStage = 'execution',
     }: {
       featureId: IPrimeFreeTrialFeatureId;
+      // 'entry': a feature entry, which may defer the login of a logged-out
+      // user to the last step. 'execution' (default): the last step itself,
+      // or an action that needs the login (history), always asks for it.
+      loginStage?: IPrimeFreeTrialLoginStage;
       networkId?: string;
       // Continuations and page-mount checks are not new user attempts.
       trackAttempt?: boolean;
@@ -529,6 +542,16 @@ export function usePrimeFeatureAccess() {
           });
           return { granted: false };
         }
+        if (
+          loginStage === 'entry' &&
+          resolveLoginAt({ featureId, config }) === 'execution'
+        ) {
+          return grantIfContextValid({
+            granted: true,
+            entitlementSource: 'freeTrial',
+            loginDeferred: true,
+          });
+        }
         if (shouldRunOneKeyIdAuthInExtExpandTab()) {
           if (extPopup?.mode === 'passThrough') {
             return grantIfContextValid({
@@ -547,6 +570,7 @@ export function usePrimeFeatureAccess() {
           await loginOneKeyId({
             keepFreeTrialPendingAction: extPopup?.mode === 'pendingAction',
             freeTrialFeatureId: featureId,
+            freeTrialLoginStage: loginStage,
           });
         } catch (error) {
           if (error instanceof PrimeLoginHandedOffToExtExpandTabError) {
@@ -560,6 +584,7 @@ export function usePrimeFeatureAccess() {
               featureName: featureId,
               featureId,
               result: 'viewPrime',
+              stage: loginStage,
             });
             await deny('loginCancelled');
             openPrimeDashboard({
@@ -577,6 +602,7 @@ export function usePrimeFeatureAccess() {
               error instanceof PrimeLoginDialogCancelError
                 ? 'cancelled'
                 : 'failed',
+            stage: loginStage,
           });
           if (!(error instanceof PrimeLoginDialogCancelError))
             onAttemptDenied?.('loginFailed');
@@ -587,6 +613,7 @@ export function usePrimeFeatureAccess() {
           featureName: featureId,
           featureId,
           result: 'success',
+          stage: loginStage,
         });
         if (
           (await isContextGone()) ||
@@ -654,6 +681,7 @@ export function usePrimeFeatureAccess() {
       isPrimeSubscriptionActive,
       loginOneKeyId,
       openPrimeDashboard,
+      resolveLoginAt,
       runWithEntryLoading,
       showActiveRejectedFeedback,
     ],
@@ -692,7 +720,9 @@ export function usePrimeFeatureAccess() {
               'granted';
             if (access.deferredToExpandTab) result = 'handedOffToExpandTab';
             else if (access.entitlementSource === 'prime') result = 'unlimited';
-            attempt.finish(result);
+            attempt.finish(result, undefined, {
+              loginDeferred: access.loginDeferred,
+            });
           }
           return access;
         } catch (error) {

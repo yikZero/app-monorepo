@@ -3,6 +3,7 @@
 import { act, renderHook } from '@testing-library/react';
 
 import { EPrimeFeatures } from '@onekeyhq/shared/src/routes/prime';
+import { EPrimeFreeTrialPendingActionType } from '@onekeyhq/shared/types/prime/primeFreeTrialTypes';
 
 import { usePrimeFreeTrialUsage } from './usePrimeFreeTrialUsage';
 
@@ -214,6 +215,34 @@ describe('usePrimeFreeTrialUsage.startUsage', () => {
     expect(mockStartUsage).toHaveBeenCalledTimes(2);
     expect(mockStartUsage.mock.calls[0][0].usageId).not.toBe(
       mockStartUsage.mock.calls[1][0].usageId,
+    );
+  });
+
+  it('asks the login of the last step and passes the popup continuation', async () => {
+    mockStartUsage.mockResolvedValueOnce({
+      status: 'loginRequired',
+      featureId: EPrimeFeatures.BulkSend,
+    });
+    mockEnsureFeatureAccess.mockResolvedValue({ granted: false });
+    const extPopup = {
+      mode: 'pendingAction' as const,
+      action: {
+        type: EPrimeFreeTrialPendingActionType.BulkCopyAddresses,
+        walletId: 'hd-1',
+        networkId: 'btc--0',
+      },
+    };
+    const result = renderUsageHook();
+
+    await act(async () => {
+      await result.current.startUsage({ networkId: 'btc--0', extPopup });
+    });
+    expect(mockEnsureFeatureAccess).toHaveBeenCalledWith(
+      expect.objectContaining({
+        loginStage: 'execution',
+        trackAttempt: false,
+        extPopup,
+      }),
     );
   });
 

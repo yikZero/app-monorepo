@@ -95,6 +95,9 @@ export interface IDevSettings {
   // Make Prime plan loading fail with this RevenueCat error code to check
   // each paywall fail state. 'off' loads plans normally.
   primeFetchPackagesFault?: IPrimeFetchPackagesFault;
+  // Where a logged-out user logs in to a Prime free use. 'remote' (or unset)
+  // follows the server's free-trial config.
+  primeFreeTrialLoginAt?: 'remote' | 'entry' | 'execution';
   showWebviewDevTools?: boolean;
   // strict signature alert display
   strictSignatureAlert?: boolean;
@@ -246,6 +249,7 @@ export const {
       usePrimeHostedCardCheckout: false,
       useFaultyPrimeStripeJs: false,
       primeFetchPackagesFault: 'off',
+      primeFreeTrialLoginAt: 'remote',
       showPerformanceMonitor: false,
       showPerformanceMonitorV2: false,
       autoNavigation: {

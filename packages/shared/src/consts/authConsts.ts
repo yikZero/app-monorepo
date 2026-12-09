@@ -143,6 +143,9 @@ export const EXT_ONEKEY_ID_AUTH_PROVIDER_PARAM = 'oneKeyIdAuthProvider';
 // Analytics only: the Prime free trial that asked for the login.
 export const EXT_ONEKEY_ID_AUTH_FREE_TRIAL_FEATURE_PARAM =
   'oneKeyIdAuthFreeTrialFeature';
+// Analytics only: where that free-trial login was asked (entry / execution).
+export const EXT_ONEKEY_ID_AUTH_FREE_TRIAL_LOGIN_STAGE_PARAM =
+  'oneKeyIdAuthFreeTrialLoginStage';
 
 export enum EExtOneKeyIdAuthFlow {
   Login = 'login',

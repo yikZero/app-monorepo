@@ -3144,6 +3144,24 @@ const BaseDevSettingsSection = () => {
                           placement="bottom-end"
                         />
                       </SectionFieldItem>
+                      <SectionFieldItem
+                        icon="PrimeOutline"
+                        name="primeFreeTrialLoginAt"
+                        title="Prime 免费体验登录时机"
+                        subtitle="未登录用户在哪一步登录：跟随服务端配置（缺省为最后一步）、入口（旧流程）或最后一步（新流程）"
+                        searchKeywords="Prime free trial login entry execution last step 免费体验 登录 时机 入口 最后一步"
+                        testID="dev-settings-prime-free-trial-login-at"
+                      >
+                        <Select
+                          title="Prime 免费体验登录时机"
+                          items={[
+                            { label: '跟随服务端', value: 'remote' },
+                            { label: '入口登录（旧）', value: 'entry' },
+                            { label: '最后一步登录（新）', value: 'execution' },
+                          ]}
+                          placement="bottom-end"
+                        />
+                      </SectionFieldItem>
                       <SectionPressItem
                         icon="RefreshCcwOutline"
                         title="移除 Prime 权益"

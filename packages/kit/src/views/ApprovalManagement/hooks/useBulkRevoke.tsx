@@ -99,6 +99,7 @@ function useBulkRevoke() {
         const access = await ensureFeatureAccess({
           featureId: EPrimeFeatures.BulkRevoke,
           networkId: unsignedTxs[0]?.networkId,
+          loginStage: 'entry',
           // The revoke button already shows its loading.
           showLoading: false,
         });

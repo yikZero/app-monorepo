@@ -66,11 +66,12 @@ function AddressRiskCheckInput() {
       >
     >();
   const activeNetworkId = route.params?.networkId;
+  const handedOffAddress = route.params?.address;
 
   const [selectedNetwork, setSelectedNetwork] = useState<
     { id: string; name: string } | undefined
   >();
-  const [address, setAddress] = useState('');
+  const [address, setAddress] = useState(handedOffAddress ?? '');
   const [selectedResolvedAddress, setSelectedResolvedAddress] = useState<
     string | undefined
   >();
@@ -239,6 +240,25 @@ function AddressRiskCheckInput() {
     trimmedAddress,
     checkRisk,
   ]);
+
+  // Extension expand tab after a login handed off from the popup: run the
+  // check the user pressed once the filled-in address validates. An edit
+  // before that cancels it.
+  const pendingHandedOffCheckRef = useRef(Boolean(handedOffAddress));
+  useEffect(() => {
+    if (!pendingHandedOffCheckRef.current) {
+      return;
+    }
+    if (trimmedAddress !== handedOffAddress?.trim()) {
+      pendingHandedOffCheckRef.current = false;
+      return;
+    }
+    if (!canCheck) {
+      return;
+    }
+    pendingHandedOffCheckRef.current = false;
+    handleCheck();
+  }, [canCheck, handleCheck, handedOffAddress, trimmedAddress]);
 
   const headerRight = useCallback(
     () => (

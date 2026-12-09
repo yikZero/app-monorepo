@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { isValidElement, useEffect } from 'react';
+import type { ReactNode } from 'react';
 
 import { useIntl } from 'react-intl';
 
-import { SizableText } from '@onekeyhq/components';
+import { DashText, SizableText } from '@onekeyhq/components';
 import type { ISizableTextProps } from '@onekeyhq/components';
 import backgroundApiProxy from '@onekeyhq/kit/src/background/instance/backgroundApiProxy';
 import {
@@ -11,15 +12,22 @@ import {
 } from '@onekeyhq/kit-bg/src/states/jotai/atoms/prime';
 import { ETranslations } from '@onekeyhq/shared/src/locale';
 import { getPrimeFreeTrialHeldReservationEnd } from '@onekeyhq/shared/src/utils/primeFreeTrialUtils';
-import type { IPrimeFreeTrialFeatureId } from '@onekeyhq/shared/types/prime/primeFreeTrialTypes';
+import type {
+  IPrimeFreeTrialFeatureId,
+  IPrimeFreeTrialPublicConfig,
+} from '@onekeyhq/shared/types/prime/primeFreeTrialTypes';
 
 import { isPrimeFreeTrialTravelMode } from '../hooks/usePrimeFeatureAccess';
+import { usePrimeFreeTrialLoginAtResolver } from '../hooks/usePrimeFreeTrialLoginAt';
+import { usePrimeFreeTrialUpgrade } from '../hooks/usePrimeFreeTrialUpgrade';
 import {
   getPrimeFreeTrialQuotaOfUser,
+  isPrimeFreeTrialFeatureOpenInConfig,
   isPrimeFreeTrialStayOnPageFeature,
   resolvePrimeFreeTrialAccess,
 } from '../utils/primeFreeTrialAccess';
 import { getPrimeFreeTrialNoticeCopy } from '../utils/primeFreeTrialCopy';
+import { getPrimeFreeUseLoginSubtitle } from '../utils/primeFreeUseLoginCopy';
 
 import type { IPrimeFreeTrialNotice } from '../utils/primeFreeTrialCopy';
 
@@ -31,9 +39,78 @@ const SNAPSHOT_FRESH_MS = 30 * 1000;
 const RESERVATION_MAX_MS = 30 * 60 * 1000;
 const RESERVATION_END_GRACE_MS = 2000;
 
+// Logged out, with the login deferred to the last step: a hint that does not
+// block, saying the feature is free to try each month after logging in, with
+// a link to Prime. Only for a feature the known public config lists as open.
+function LoggedOutFreeUseHint({
+  featureId,
+  config,
+  ...rest
+}: {
+  featureId: IPrimeFreeTrialFeatureId;
+  config: IPrimeFreeTrialPublicConfig;
+} & ISizableTextProps) {
+  const intl = useIntl();
+  const { openPrimeDashboard } = usePrimeFreeTrialUpgrade();
+  const subtitle = getPrimeFreeUseLoginSubtitle({ featureId, config });
+  // Every locale ends these messages with the link (see the login dialog).
+  const parts = [
+    intl.formatMessage(
+      { id: subtitle.id },
+      {
+        count: subtitle.count,
+        link: (chunks: ReactNode[]) => (
+          <SizableText
+            key="explore-prime-link"
+            testID="prime-free-use-hint-explore-prime"
+            size="$bodyMd"
+            color="$textSubdued"
+            cursor="pointer"
+            onPress={() =>
+              openPrimeDashboard({ featureId, freeTrialReason: 'entryHint' })
+            }
+          >
+            {chunks}
+          </SizableText>
+        ),
+      },
+    ),
+  ].flat();
+  const link = parts[parts.length - 1];
+  if (isValidElement(link) && link.key === 'explore-prime-link') {
+    return (
+      <DashText
+        testID="prime-free-use-hint"
+        size="$bodyMd"
+        color="$textSubdued"
+        leadingText={parts.slice(0, -1)}
+        dashColor="$textDisabled"
+        dashLength={3}
+        dashGap={2}
+        dashThickness={1}
+        dashSpacing={2}
+        {...rest}
+      >
+        {link}
+      </DashText>
+    );
+  }
+  return (
+    <SizableText
+      testID="prime-free-use-hint"
+      size="$bodyMd"
+      color="$textSubdued"
+      {...rest}
+    >
+      {parts}
+    </SizableText>
+  );
+}
+
 // Remaining free uses of a feature. Rendered only for logged-in free users
 // with a known quota of a feature open for a free trial, never for
-// translate. Used up or held by live reservations, it shows the same notice
+// translate. A logged-out user gets LoggedOutFreeUseHint instead when the
+// login is deferred to the last step. Used up or held by live reservations, it shows the same notice
 // as the toast a submit would get. No "Get Prime" here: the main button
 // already leads to the dashboard.
 // Reads the Prime atom directly (not useOneKeyAuth) so it also works inside
@@ -53,6 +130,16 @@ export function PrimeFreeTrialRemainingHint({
   const onekeyUserId = user?.onekeyUserId;
   const isFreeUser = isLoggedIn && !isPrimeSubscriptionActive;
   const intl = useIntl();
+  const resolveLoginAt = usePrimeFreeTrialLoginAtResolver();
+  // A page opened without a gate (e.g. from the Prime intro) may not have
+  // loaded the public config the logged-out hint reads.
+  const isConfigIdle = config.status === 'idle';
+  useEffect(() => {
+    if (isLoggedIn || !isConfigIdle || isPrimeFreeTrialTravelMode()) {
+      return;
+    }
+    void backgroundApiProxy.servicePrimeFreeTrial.getPublicConfig();
+  }, [isConfigIdle, isLoggedIn]);
 
   const isSnapshotFresh =
     quota.onekeyUserId === onekeyUserId &&
@@ -117,6 +204,22 @@ export function PrimeFreeTrialRemainingHint({
     return () => clearTimeout(timer);
   }, [reservationEnd, isFreeUser]);
 
+  if (
+    !isLoggedIn &&
+    config.data &&
+    !isPrimeFreeTrialTravelMode() &&
+    !isPrimeFreeTrialStayOnPageFeature(featureId) &&
+    isPrimeFreeTrialFeatureOpenInConfig({ config: config.data, featureId }) &&
+    resolveLoginAt({ featureId, config: config.data }) === 'execution'
+  ) {
+    return (
+      <LoggedOutFreeUseHint
+        featureId={featureId}
+        config={config.data}
+        {...rest}
+      />
+    );
+  }
   // Only features open for a free trial get a hint.
   if (
     !isFreeUser ||

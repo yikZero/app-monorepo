@@ -13,6 +13,10 @@ import type {
 import { PrimeFreeTrialRemainingHint } from './PrimeFreeTrialRemainingHint';
 
 const mockRefreshQuota = jest.fn();
+const mockGetPublicConfig = jest.fn();
+const mockOpenPrimeDashboard = jest.fn();
+let mockIsLoggedIn = true;
+let mockLoginAt: 'entry' | 'execution' = 'execution';
 let mockQuota: IPrimeFreeTrialAtomData['quota'];
 let mockConfig: IPrimeFreeTrialAtomData['config'];
 
@@ -29,8 +33,20 @@ jest.mock('react-intl', () => {
 jest.mock('@onekeyhq/components', () => {
   const React = jest.requireActual<typeof import('react')>('react');
   return {
-    SizableText: ({ children }: { children?: ReactNode }) =>
-      React.createElement('span', null, children),
+    SizableText: ({
+      children,
+      onPress,
+    }: {
+      children?: ReactNode;
+      onPress?: () => void;
+    }) => React.createElement('span', { onClick: onPress }, children),
+    DashText: ({
+      children,
+      leadingText,
+    }: {
+      children?: ReactNode;
+      leadingText?: ReactNode;
+    }) => React.createElement('span', null, leadingText, children),
   };
 });
 
@@ -39,24 +55,38 @@ jest.mock('@onekeyhq/kit/src/background/instance/backgroundApiProxy', () => ({
   default: {
     servicePrimeFreeTrial: {
       refreshQuota: (params: unknown) => mockRefreshQuota(params) as unknown,
+      getPublicConfig: () => mockGetPublicConfig() as unknown,
     },
   },
 }));
 
 jest.mock('@onekeyhq/kit-bg/src/states/jotai/atoms/prime', () => ({
   usePrimePersistAtom: () => [
-    {
-      isLoggedIn: true,
-      isLoggedInOnServer: true,
-      onekeyUserId: 'user-1',
-      primeSubscription: { isActive: false },
-    },
+    mockIsLoggedIn
+      ? {
+          isLoggedIn: true,
+          isLoggedInOnServer: true,
+          onekeyUserId: 'user-1',
+          primeSubscription: { isActive: false },
+        }
+      : { isLoggedIn: false, isLoggedInOnServer: false },
   ],
   usePrimeFreeTrialAtom: () => [{ quota: mockQuota, config: mockConfig }],
 }));
 
 jest.mock('../hooks/usePrimeFeatureAccess', () => ({
   isPrimeFreeTrialTravelMode: () => false,
+}));
+
+jest.mock('../hooks/usePrimeFreeTrialLoginAt', () => ({
+  usePrimeFreeTrialLoginAtResolver: () => () => mockLoginAt,
+}));
+
+jest.mock('../hooks/usePrimeFreeTrialUpgrade', () => ({
+  usePrimeFreeTrialUpgrade: () => ({
+    openPrimeDashboard: (params: unknown) =>
+      mockOpenPrimeDashboard(params) as unknown,
+  }),
 }));
 
 function setFeatureQuota(feature: IPrimeFreeTrialFeatureQuota) {
@@ -104,6 +134,7 @@ function setQuotaData(data: IPrimeFreeTrialAtomData['quota']['data']) {
 describe('PrimeFreeTrialRemainingHint', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockIsLoggedIn = true;
     mockConfig = { status: 'idle' };
   });
 
@@ -255,4 +286,66 @@ describe('PrimeFreeTrialRemainingHint', () => {
       expect(container.textContent).toBe('');
     },
   );
+});
+
+describe('PrimeFreeTrialRemainingHint, logged out', () => {
+  const openConfig: IPrimeFreeTrialAtomData['config'] = {
+    status: 'success',
+    data: {
+      enabled: true,
+      features: [
+        { featureId: EPrimeFeatures.BulkSend, unit: 'count', monthlyQuota: 3 },
+      ],
+    },
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockIsLoggedIn = false;
+    mockLoginAt = 'execution';
+    mockQuota = { status: 'idle' };
+    mockConfig = openConfig;
+  });
+
+  it('says the feature is free to try after logging in, with a link to Prime', () => {
+    const { container } = render(
+      <PrimeFreeTrialRemainingHint featureId={EPrimeFeatures.BulkSend} />,
+    );
+    expect(container.textContent).toBe('登录后每月可免费体验 3 次。了解 Prime');
+
+    act(() => {
+      screen.getByText('了解 Prime').click();
+    });
+    expect(mockOpenPrimeDashboard).toHaveBeenCalledWith({
+      featureId: EPrimeFeatures.BulkSend,
+      freeTrialReason: 'entryHint',
+    });
+  });
+
+  it('stays hidden when the login is still asked on the entry', () => {
+    mockLoginAt = 'entry';
+    const { container } = render(
+      <PrimeFreeTrialRemainingHint featureId={EPrimeFeatures.BulkSend} />,
+    );
+    expect(container.textContent).toBe('');
+  });
+
+  it('stays hidden for a feature the config does not open', () => {
+    const { container } = render(
+      <PrimeFreeTrialRemainingHint
+        featureId={EPrimeFeatures.AddressRiskCheck}
+      />,
+    );
+    expect(container.textContent).toBe('');
+  });
+
+  it('loads a config that was never loaded and shows nothing meanwhile', () => {
+    mockConfig = { status: 'idle' };
+    const { container } = render(
+      <PrimeFreeTrialRemainingHint featureId={EPrimeFeatures.BulkSend} />,
+    );
+    expect(container.textContent).toBe('');
+    expect(mockGetPublicConfig).toHaveBeenCalledTimes(1);
+    expect(mockRefreshQuota).not.toHaveBeenCalled();
+  });
 });
