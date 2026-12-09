@@ -1,9 +1,9 @@
-import { isValidElement, useEffect } from 'react';
+import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 
 import { useIntl } from 'react-intl';
 
-import { DashText, SizableText } from '@onekeyhq/components';
+import { SizableText } from '@onekeyhq/components';
 import type { ISizableTextProps } from '@onekeyhq/components';
 import backgroundApiProxy from '@onekeyhq/kit/src/background/instance/backgroundApiProxy';
 import {
@@ -39,11 +39,11 @@ const SNAPSHOT_FRESH_MS = 30 * 1000;
 const RESERVATION_MAX_MS = 30 * 60 * 1000;
 const RESERVATION_END_GRACE_MS = 2000;
 
-const EXPLORE_PRIME_LINK_TEST_ID = 'prime-free-use-hint-explore-prime';
-
 // Logged out, with the login deferred to the last step: a hint that does not
 // block, saying the feature is free to try each month after logging in, with
 // a link to Prime. Only for a feature the known public config lists as open.
+// One text node like the logged-in hint, so the footer lays it out the same;
+// the link carries its own dashed underline.
 function LoggedOutFreeUseHint({
   featureId,
   config,
@@ -55,53 +55,6 @@ function LoggedOutFreeUseHint({
   const intl = useIntl();
   const { openPrimeDashboard } = usePrimeFreeTrialUpgrade();
   const subtitle = getPrimeFreeUseLoginSubtitle({ featureId, config });
-  // Every locale ends these messages with the link (see the login dialog).
-  const parts = [
-    intl.formatMessage(
-      { id: subtitle.id },
-      {
-        count: subtitle.count,
-        link: (chunks: ReactNode[]) => (
-          <SizableText
-            key="explore-prime-link"
-            testID={EXPLORE_PRIME_LINK_TEST_ID}
-            size="$bodyMd"
-            color="$textSubdued"
-            cursor="pointer"
-            onPress={() =>
-              openPrimeDashboard({ featureId, freeTrialReason: 'entryHint' })
-            }
-          >
-            {chunks}
-          </SizableText>
-        ),
-      },
-    ),
-  ].flat();
-  const link = parts[parts.length - 1];
-  // react-intl re-keys the elements it returns (".$explore-prime-link"), so
-  // the link is told by its testID.
-  if (
-    isValidElement<{ testID?: string }>(link) &&
-    link.props.testID === EXPLORE_PRIME_LINK_TEST_ID
-  ) {
-    return (
-      <DashText
-        testID="prime-free-use-hint"
-        size="$bodyMd"
-        color="$textSubdued"
-        leadingText={parts.slice(0, -1)}
-        dashColor="$textDisabled"
-        dashLength={3}
-        dashGap={2}
-        dashThickness={1}
-        dashSpacing={2}
-        {...rest}
-      >
-        {link}
-      </DashText>
-    );
-  }
   return (
     <SizableText
       testID="prime-free-use-hint"
@@ -109,7 +62,29 @@ function LoggedOutFreeUseHint({
       color="$textSubdued"
       {...rest}
     >
-      {parts}
+      {intl.formatMessage(
+        { id: subtitle.id },
+        {
+          count: subtitle.count,
+          link: (chunks: ReactNode[]) => (
+            <SizableText
+              key="explore-prime-link"
+              testID="prime-free-use-hint-explore-prime"
+              size="$bodyMd"
+              color="$textSubdued"
+              textDecorationLine="underline"
+              textDecorationStyle="dashed"
+              textDecorationColor="$textDisabled"
+              cursor="pointer"
+              onPress={() =>
+                openPrimeDashboard({ featureId, freeTrialReason: 'entryHint' })
+              }
+            >
+              {chunks}
+            </SizableText>
+          ),
+        },
+      )}
     </SizableText>
   );
 }

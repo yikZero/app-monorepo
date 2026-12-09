@@ -180,6 +180,10 @@ export function useCheckAddressRisk() {
   const reactNavigation = useNavigation();
   const { getCachedAccess, showActiveRejectedFeedback, ensureFeatureAccess } =
     usePrimeFeatureAccess();
+  const [primeUser] = usePrimePersistAtom();
+  const isLoggedIn = Boolean(
+    primeUser.isLoggedIn && primeUser.isLoggedInOnServer,
+  );
   const lastOpenedAtRef = useRef(0);
 
   const checkRisk = useCallback(
@@ -197,7 +201,7 @@ export function useCheckAddressRisk() {
         return;
       }
       lastOpenedAtRef.current = now;
-      const access = getCachedAccess(EPrimeFeatures.AddressRiskCheck);
+      let access = getCachedAccess(EPrimeFeatures.AddressRiskCheck);
       const attempt =
         access.status !== 'prime'
           ? createPrimeFreeTrialAttempt({
@@ -205,37 +209,58 @@ export function useCheckAddressRisk() {
               stage: 'access',
             })
           : undefined;
-      if (access.status === 'loginRequired') {
+      let grantedResult: 'granted' | 'unlimited' = 'granted';
+      // Any logged-out press logs in first, also one the snapshot reads as
+      // not open (the gate re-reads the config): the check runs logged in.
+      if (access.status !== 'prime' && !isLoggedIn) {
         // Extension popup: the login is handed off to the expand tab, which
         // reopens the input page with this address and checks it.
-        const gate = await ensureFeatureAccess({
-          featureId: EPrimeFeatures.AddressRiskCheck,
-          networkId,
-          trackAttempt: false,
-          loginStage: 'execution',
-          isContextValid: () => reactNavigation.isFocused(),
-          extPopup: {
-            mode: 'pendingAction',
-            action: {
-              type: EPrimeFreeTrialPendingActionType.AddressRiskCheck,
-              networkId,
-              address,
+        let gate: Awaited<ReturnType<typeof ensureFeatureAccess>>;
+        try {
+          gate = await ensureFeatureAccess({
+            featureId: EPrimeFeatures.AddressRiskCheck,
+            networkId,
+            trackAttempt: false,
+            loginStage: 'execution',
+            isContextValid: () => reactNavigation.isFocused(),
+            extPopup: {
+              mode: 'pendingAction',
+              action: {
+                type: EPrimeFreeTrialPendingActionType.AddressRiskCheck,
+                networkId,
+                address,
+              },
             },
-          },
-          onAttemptDenied: (reason) =>
-            attempt?.finish(
-              getPrimeFreeTrialAccessDeniedResult(reason),
-              reason === 'exhausted' || reason === 'notOpen'
-                ? 'client'
-                : undefined,
-            ),
-        });
+            onAttemptDenied: (reason) =>
+              attempt?.finish(
+                getPrimeFreeTrialAccessDeniedResult(reason),
+                reason === 'exhausted' || reason === 'notOpen'
+                  ? 'client'
+                  : undefined,
+              ),
+          });
+        } catch (error) {
+          // The press is not retried; errors flagged autoToast were already
+          // shown by the background proxy.
+          attempt?.finish('failed');
+          defaultLogger.prime.subscription.primeFreeTrialTrace({
+            featureId: EPrimeFeatures.AddressRiskCheck,
+            stage: 'checkRiskLogin',
+            reason: (error as Error | undefined)?.message,
+          });
+          return;
+        }
         if (!gate.granted) {
           attempt?.finish('cancelled');
           return;
         }
+        if (gate.entitlementSource === 'prime') {
+          grantedResult = 'unlimited';
+        }
         // A used-up quota of the new login is judged by the check itself
-        // (90600 before any paid lookup), like an unknown quota.
+        // (90600 before any paid lookup), like an unknown quota. Past the
+        // login, a snapshot from before it says nothing.
+        access = { status: 'available', featureQuota: undefined };
       }
       if (
         entryPoint === 'inputManual' &&
@@ -258,7 +283,7 @@ export function useCheckAddressRisk() {
           return;
         }
       }
-      attempt?.finish('granted');
+      attempt?.finish(grantedResult);
       navigation.push(EModalAddressRiskCheckRoutes.AddressRiskCheckResult, {
         checkRequest: { networkId, address, entryPoint },
         showMoreAnalysis: true,
@@ -267,6 +292,7 @@ export function useCheckAddressRisk() {
     [
       ensureFeatureAccess,
       getCachedAccess,
+      isLoggedIn,
       navigation,
       reactNavigation,
       showActiveRejectedFeedback,
