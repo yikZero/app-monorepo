@@ -1,30 +1,57 @@
 # Transaction security check 演示
 
-这条视频对应 Prime 的 Transaction security check 权益。演示基于包含 [PR #13190](https://github.com/OneKeyHQ/app-monorepo/pull/13190) 的 x 分支，使用真实 iOS WebView、原生 sheet，以及产品里的 SecurityCheckCard、风险详情和检查项弹层。
+这条视频对应 Prime 的 Transaction security check 权益。2026-12-11 起演示的是 x 上的新版确认页（SignGuard，[#15046](https://github.com/OneKeyHQ/app-monorepo/pull/15046)）：真实 iOS WebView 发起请求，确认 sheet 里是产品的 `MessageConfirm` 整页，包括 SignGuard 检查按钮、风险卡片、Transaction security check 详情页和底部按钮。镜头全程不动，见下面的“固定镜头和演示视口”。
 
 ## 演示内容
 
-（OneKey Browser 首页书签打开 Rewards →）领取 USDC → 收到 Permit2 签名请求 → 等待检查 → 查看高风险 spender 详情 → 查看三项检查结果。风险确认复选框保留未勾选，默认流程不点击。
+dApp 页面 → 点 Claim → Permit2 签名请求弹出 → SignGuard 检查（扫光按钮）→ 风险卡片 "Address flagged for malicious activity" → 打开 Transaction security check 详情 → 返回卡片。"Proceed at my own risk" 保持未勾选，不点 Confirm。
+
+新版确认页在 App 里由开发者设置 `newConfirmLayout` 打开。演示入口 `apps/mobile/prime-demo/entry.ts` 在 bundle 开头用全局 atom 的初始快照（`__ONEKEY_JOTAI_INIT_STATES__`）打开它，只影响演示 bundle，钱包默认值不变。
+
+页面要的后台数据由场景按 fixture 回答（`scenes/transactionSecurityCheck/services.ts`，经 `stubs/backgroundApiProxy.ts` 的 `setPrimeDemoServiceOverrides`）：
+
+| 页面调用 | fixture 字段 | 说明 |
+| --- | --- | --- |
+| `serviceSignatureConfirm.parseMessage` | `signatureParse` | 按 `pageModel/__fixtures__/permit2_eoa.json` 等录下的 parse-signature 真实返回格式写 |
+| `serviceSignatureConfirm.checkTransactionSecurity` | `securityResponse` | 等 `scanDelayMs` 后返回；开始时报 `securityPending`，结果画出后报 `securityResultReady` |
+| `serviceDiscovery.checkUrlSecurity` | `siteSecurity` | 站点检查 |
+| `servicePrime.getLocalUserInfo` | 固定 Prime 有效 | 让页面跑 Prime 检查 |
+| `serviceAccount.getAccount` / `getWallet` 等 | `accountAddress`、`accountLabel` | From 行显示 "Wallet 1 / Account #1"，钱包已备份 |
 
 开场由 `fixture.json` 的 `opening` 决定：
 
 | `opening` | 首帧 | 怎么进入签名 |
 | --- | --- | --- |
 | `browser`（缺省，9 月版本） | Browser 首页书签 | 点书签 → dApp → 点 Claim |
-| `dapp` | dApp 页面 | 点 Claim |
+| `dapp`（当前） | dApp 页面 | 点 Claim |
 | `request` | dApp 页面 | 0.4 秒后页面自己按下 Claim（同一条请求路径，没有点击提示） |
 
-换开场要同时改 `feature.json`：`browser` 的就绪 marker 是 `browserReady`；`dapp` / `request` 用 `dappVisible`，并删掉 `openDapp` 步骤（`request` 还要删掉 `requestSignature` 步骤，改为等 `securityResultReady`）。
+换开场要同时改 `feature.json`：`browser` 的就绪 marker 是 `browserReady`，要加回 `openDapp` 步骤；`dapp` / `request` 用 `dappVisible`（`request` 还要删掉 `requestSignature` 步骤，改为等 `securityResultReady`）。
 
 dApp 页面（`dapp/index.html`）是白底单屏：品牌标记、奖励金额、一个主按钮和一行小字，内容都在机框可见区（屏幕上方约 497pt）内。浏览器外壳（`BrowserChrome.tsx`）是 x 上 iPhone 内置浏览器的静态复刻：左上关闭、右上账户胶囊、底部地址栏，用的是同一个 `BrowserChromeCapsule`；真实组件要读后台的标签页和连接账户，演示里不跑后台。
 
-页面上的奖励、地址和风险结果均为本地固定演示数据。dApp 确实在 WebView 中发起请求，检查结果通过 fixture 注入；这条视频不证明线上检测服务能检出该站点。默认流程不执行最终 Confirm，不创建钱包，也不生成签名或广播交易。
+## 固定镜头和演示视口
 
-演示先让 Site security、Signature analysis、Transaction security check 三项都处于 pending，真实卡片显示转圈和 `Checking...`，不提前显示局部结果。`fixture.json` 的 `scanDelayMs`（当前 1000ms）到时后，一次性传入完整检测结果。卡片主体展示高风险 spender 与 Permit 授权提醒，未验证站点状态保留在检查范围弹层，主体不重复展示 Unverified 行。这个节奏只用于演示；产品会按检查返回顺序逐步更新，已有 Warning 或 Risk 时即使还在转圈，也会先展示对应结论。
+成片只露出手机屏幕上方约 497pt（画布高 400，屏幕从 y=56 开始，272 宽对应 393pt）。2026-12-11 起镜头不再移动，所有内容都排在这一块里：
 
-新场景没有 SignGuard 资产预览和扫光，不依赖动画完成节点。
+- 演示根节点（`apps/mobile/prime-demo/index.tsx`）只渲染 393×517pt 的容器，`core/viewport.ts` 把 `Dimensions` 的 window 高度改成 517，容器里的 SafeAreaProvider 底部 inset 为 0。Dialog / Toast 的宿主也在容器里。
+- 确认 sheet 不走 iOS 原生 form sheet（UIKit 总是铺满整屏），由 `ConfirmSheet.tsx` 按 iOS 26 浮动 sheet 的样子自己画：左右和底部各缩进 8pt、按 (393-16)/393 缩小、圆角、grabber、背后 20% 黑色遮罩、0.42 秒滑入，高度变化时 0.3 秒缓动。里面仍是 `ConfirmSheetHeightProvider` + 模态导航 + 真实 `MessageConfirm`，sheet 多高由页面自己定。
+- 517 的由来：浮动 sheet 底边在容器底上方 8pt，即 509pt，比可见区多 12pt，看起来是贴着屏幕底边延伸下去；底部按钮离 sheet 底 20pt，下沿在 489pt，可见区内还留 8pt。
+- dApp 的浏览器底栏在真实屏幕上也在可见区以下，演示不画。
+- `camera.json` 只有一个 `{ at: 0, y: 0 }` 关键帧。
 
-画面上的站点是虚构展示源 `https://rewards.example.com`，不是真实检出域名。WebView 与 fixture 请求只走本机 fixture 服务的 `/dapp`（端口见 `PRIME_DEMO_FIXTURE_PORT`）。站点检查为未认证/未验证，不显示已认证绿标；签名解析完成，交易安全检查给出 spender 高风险。检查范围弹层里的状态表示是否完成该项检查，不表示每一项都判定安全。
+和真实 App 的差异：等于把页面放在一台只有 517pt 高的 iPhone 上。确认 sheet 的最大高度是窗口的 85%（约 458pt），比 iPhone 15 Pro 上矮，风险结果出现后正文要在 sheet 里滚动，卡片上方只露出 Network 和 From 两行（真机上能看到 Approve to 和到期时间）。sheet 是 JS 画的，滑入和高度动画用的是近似曲线，不是系统的弹簧；遮罩、圆角、缩进按 iOS 26 的数值。页面内容、文字、按钮和交互本身都是产品组件。
+
+## 数据
+
+全部是本地固定数据，检查结果由 fixture 注入，不证明线上服务能检出这个站点或地址。不创建钱包，不签名，不广播。
+
+- 站点 `https://season3-rewards.com`：2026-12-11 查过未注册（Verisign RDAP 404、whois "No match"、无 NS/A 记录）。名字贴合页面上的 "Season 3 rewards"，带连字符，看着正常又有一点钓鱼站的样子。
+- 账户 `0x3389…37D8`、spender `0x4b77…fE32`：随机生成的 EIP-55 校验和地址，2026-12-11 在以太坊主网查过无代码、nonce 0、余额 0，不是任何已知合约或攻击者地址。
+- 授权：Ethereum 上 USDC（主网合约）经 Permit2 无限额授权，签名截止 2027-01-10、授权到期 2027-03-11，钱包 USDC 余额 4,820.35。spender 标签只有 "Initial interact"（首次交互），不带 EOA 告警，让红色结论只来自 Prime 检查。
+- 检查结果：`level: high`、`known_malicious_interaction`、"Address flagged for malicious activity / An address in this transaction is associated with risk."，取自 `shared/src/utils/transactionSecurityUtils.test.ts` 里标注为线上接口格式的返回；特征行用 Blockaid `KNOWN_MALICIOUS_ADDRESS` 的原文 "This address has recorded malicious activity"（[Blockaid 返回示例](https://docs.fordefi.com/developers/transaction-screening)）。
+- 站点检查 `level: unknown`：新注册、没有任何记录的站点线上就是这个结果。新版确认页对它的展示是中性的灰色一行 "season3-rewards.com isn't verified"（`sign_guard_site_not_verified__title`），不是检查失败；检查失败时这一行下面会多一句 "Couldn't check this site…"。新版页面也没有旧版的"检查范围"弹层。
+- 这次没能直接调测试环境接口核对：本机到 `*.onekeytest.com` 的 TLS 被重置，生产 `onekeycn.com` 被 Cloudflare 拦截。
 
 风险重点是 spender 的恶意活动和盗币行为，不能把无限授权本身等同于恶意。选材依据和其他适合演示的场景见 [Blockaid 风险示例](BLOCKAID_EXAMPLES.md)。官方案例中的 EIP-2612 Permit 与本场景的 Permit2 是不同协议；这里复用的是风险故事，数据仍为合成 fixture。
 
@@ -50,13 +77,15 @@ node development/prime-demo/demo.mjs render transaction-security-check --take la
 | 结果追加停留 | `compose.holdSeconds` 或命令的 `--hold` | 否 |
 | 背景、手机框、输出尺寸 | `presets/prime-393x852.json` | 否 |
 
-Browser 屏在不透明首页遮罩下挂载同一份全尺寸 WebView，让 WKWebView 在开拍前加载本地 HTML。`browserReady` 要等 Browser 转场结束、书签布局完成，且底层 dApp 已准备好；点击书签后首页淡出，露出同一 WebView 实例再报 `dappVisible`。领取按钮坐标仍来自 `dappReady`（可在首页遮罩下测得）。`capture.steps` 定位真实控件并执行点击，点击提示只是后期叠加。普通原生控件使用 testID 和实际布局位置；WebView 内的按钮由网页报告自身位置，再换算为设备坐标。关闭提示不会跳过真实操作。
+`dapp` 开场直接显示 dApp，WebView 准备好且转场结束后报 `dappVisible`；领取按钮坐标来自网页自己报告的 `dappReady`。风险行点击用 `sign-guard-line-<finding id>`（产品里唯一加的 testID），详情页等 `sign-guard-prime-details` 出现，返回用页头的 `nav-header-back`。点击提示只是后期叠加，关闭提示不会跳过真实操作。
 
 步骤等待页面反馈、目标出现或消失后才继续，`holdMs` 负责留给观众阅读。镜头和提示引用当次录制的步骤节点，因此加载快慢改变时无需重填绝对秒数。镜头目标位置仍由作者指定；页面结构变化后应检查构图。
 
 ## 权益页视频节奏
 
-这版用于看懂风险和检查范围；等待时长按信息量安排，优先缩短操作铺垫与重复返回。以下是额外等待配置，不含原生转场、控件查询和反馈等待，实际画面停留以每次成片为准。
+新版确认页的节奏（2026-12-11 起）：镜头固定；`scanDelayMs` 1600ms 让 SignGuard 扫光看得见；结果后停 2800ms，详情页停 3800ms，返回后追加 2 秒。这些值还没经过正式录制验证。
+
+以下是旧版确认页（9 月到 2026-12-10）的记录。这版用于看懂风险和检查范围；等待时长按信息量安排，优先缩短操作铺垫与重复返回。以下是额外等待配置，不含原生转场、控件查询和反馈等待，实际画面停留以每次成片为准。
 
 | 阶段 | 2026-09 前一版 | 2026-09 定稿 | 2026-12 新 x |
 | --- | --- | --- | --- |

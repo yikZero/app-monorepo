@@ -2,19 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { stableStringify } from '@onekeyhq/shared/src/utils/stringUtils';
-import { normalizeTransactionSecurityResult } from '@onekeyhq/shared/src/utils/transactionSecurityUtils';
+import { resolveTransactionSecurityServerResult } from '@onekeyhq/shared/src/utils/transactionSecurityUtils';
 import { EHostSecurityLevel } from '@onekeyhq/shared/types/discovery';
 
 import { parseTransactionSecurityDemoFixture } from './fixture';
 import {
   TransactionSecurityDemoError,
-  buildTransactionSecurityDemoCheckModel,
   buildTransactionSecurityDemoJsonRpc,
   buildTransactionSecurityDemoUnsignedMessage,
-  buildTransactionSecurityDemoUrlSecurityInfo,
-  formatUsdcPermitAmount,
   getTransactionSecurityDemoAccountName,
-  getTransactionSecurityDemoApproval,
   getTransactionSecurityDemoDappUrl,
   getTransactionSecurityDemoDisplayOrigin,
   isMatchingTransactionSecurityDemoRequest,
@@ -22,17 +18,9 @@ import {
   parseTransactionSecurityDemoEthereumRequestMessage,
   stringifyTypedData,
 } from './model';
-import {
-  PRIME_DEMO_SCENE_TRANSACTION_SECURITY_CHECK,
-  TRANSACTION_SECURITY_DEMO_FINDING_ID,
-} from './types';
+import { PRIME_DEMO_SCENE_TRANSACTION_SECURITY_CHECK } from './types';
 
 import type { ITransactionSecurityDemoFixture } from './types';
-import type { IntlShape } from 'react-intl';
-
-const intl = {
-  formatMessage: ({ id }: { id?: string }) => id ?? '',
-} as Pick<IntlShape, 'formatMessage'>;
 
 const fixturePath = path.join(
   __dirname,
@@ -59,7 +47,7 @@ describe('transaction security demo fixture and model', () => {
       'http://localhost:4737/dapp',
     );
     expect(getTransactionSecurityDemoDisplayOrigin(fixture)).toBe(
-      'https://rewards.example.com',
+      'https://season3-rewards.com',
     );
     expect(
       getTransactionSecurityDemoDisplayOrigin(
@@ -139,10 +127,12 @@ describe('transaction security demo fixture and model', () => {
     ).toThrow(TransactionSecurityDemoError);
   });
 
-  it('parses the canonical PermitSingle fixture and keeps the finding id stable', () => {
+  it('parses the canonical PermitSingle fixture', () => {
     const fixture = loadCanonicalFixture();
     expect(fixture.scene).toBe(PRIME_DEMO_SCENE_TRANSACTION_SECURITY_CHECK);
-    expect(fixture.securityResponse.detail?.code).toBe('malicious_approval');
+    expect(fixture.securityResponse.detail?.code).toBe(
+      'known_malicious_interaction',
+    );
     expect(fixture.metadata?.provenance).toBe('synthetic-demonstration');
 
     const jsonRpc = buildTransactionSecurityDemoJsonRpc(fixture);
@@ -157,100 +147,41 @@ describe('transaction security demo fixture and model', () => {
     expect(jsonRpc.params[1]).toBe(stableStringify(fixture.request.params[1]));
   });
 
-  it('derives USDC display from the PermitSingle amount', () => {
-    expect(
-      formatUsdcPermitAmount(
-        '1461501637330902918203684832716283019655932542975',
-      ),
-    ).toBe('Unlimited');
-    expect(formatUsdcPermitAmount('100000000')).toBe('100');
-    expect(formatUsdcPermitAmount('1500000')).toBe('1.5');
-
+  it('keeps the parse reply, the scan and the site check on the same request', () => {
     const fixture = loadCanonicalFixture();
-    const approval = getTransactionSecurityDemoApproval(fixture);
-    expect(approval.symbol).toBe('USDC');
-    expect(approval.amountLabel).toBe('Unlimited');
-    expect(approval.spender.toLowerCase()).toBe(
-      '0x111122223333444455556666777788889999aaaa',
-    );
-
-    const finiteTypedData = structuredClone(fixture.request.params[1]) as {
-      message: { details: { amount: string } };
+    const typedData = fixture.request.params[1] as {
+      message: { spender: string; details: { amount: string } };
     };
-    finiteTypedData.message.details.amount = '100000000';
-    expect(
-      getTransactionSecurityDemoApproval({
-        ...fixture,
-        request: {
-          ...fixture.request,
-          params: [fixture.request.params[0], finiteTypedData],
-        },
-      }).amountLabel,
-    ).toBe('100');
-  });
-
-  it('uses an unverified site check and still returns the high-risk request finding', () => {
-    const fixture = loadCanonicalFixture();
-    const site = buildTransactionSecurityDemoUrlSecurityInfo(fixture);
-    expect(site.level).toBe(EHostSecurityLevel.Unknown);
-    expect(site.level).not.toBe(EHostSecurityLevel.Security);
-
-    const pending = buildTransactionSecurityDemoCheckModel({
-      fixture,
-      intl,
-      sceneKey: 'scene-1',
-      isScanPending: true,
-    });
-    expect(pending.status).toBe('loading');
-    expect(pending.findings).toEqual([]);
-    expect(pending.isPending).toBe(true);
-    expect(pending.confirmation).toBe('pending');
-    expect(pending.coverage).toEqual([
-      { source: 'site', state: 'pending' },
-      { source: 'parser', state: 'pending' },
-      { source: 'requestScan', state: 'pending' },
-    ]);
-
-    const result = normalizeTransactionSecurityResult(fixture.securityResponse);
-    expect(result?.level).toBe(EHostSecurityLevel.High);
-    expect(
-      result?.detail.features.some(
-        (feature) => feature.code === 'unlimited_approval',
-      ),
-    ).toBe(false);
-    expect(
-      result?.detail.features.some(
-        (feature) => feature.code === 'high_risk_spender',
-      ),
-    ).toBe(true);
-
-    const model = buildTransactionSecurityDemoCheckModel({
-      fixture,
-      intl,
-      sceneKey: 'scene-1',
-      isScanPending: false,
-    });
-    expect(model.status).toBe('critical');
-    expect(model.confirmation).toBe('risk');
-    expect(model.isPending).toBe(false);
-    expect(model.findings.some((finding) => finding.id === 'site-high')).toBe(
-      false,
+    const { spender } = typedData.message;
+    const components = fixture.signatureParse.display.components as Array<{
+      type: string;
+      address?: string;
+      amount?: string;
+      isInfiniteAmount?: boolean;
+    }>;
+    const addresses = components
+      .filter((component) => component.type === 'address')
+      .map((component) => component.address);
+    expect(addresses).toEqual([fixture.accountAddress, spender]);
+    const approval = components.find(
+      (component) => component.type === 'tokenApproval',
     );
-    expect(
-      model.findings.some((finding) => finding.id === 'site-unknown'),
-    ).toBe(false);
-    expect(
-      model.findings.some((finding) => finding.id === 'message-permit'),
-    ).toBe(true);
-    expect(
-      model.findings.some(
-        (finding) => finding.id === TRANSACTION_SECURITY_DEMO_FINDING_ID,
-      ),
-    ).toBe(true);
-    expect(model.coverage).toEqual([
-      { source: 'site', state: 'unknown' },
-      { source: 'parser', state: 'completed' },
-      { source: 'requestScan', state: 'completed' },
+    expect(approval?.amount).toBe(typedData.message.details.amount);
+    expect(approval?.isInfiniteAmount).toBe(true);
+    expect(fixture.signatureParse.accountAddress).toBe(fixture.accountAddress);
+
+    const result = resolveTransactionSecurityServerResult(
+      fixture.securityResponse,
+    );
+    expect(result?.level).toBe(EHostSecurityLevel.High);
+    expect(result?.detail.features.map((feature) => feature.address)).toEqual([
+      spender,
     ]);
+
+    expect(fixture.siteSecurity.host).toBe(
+      new URL(getTransactionSecurityDemoDisplayOrigin(fixture)).host,
+    );
+    // A new site no service has a record of: the page says it isn't verified.
+    expect(fixture.siteSecurity.level).toBe(EHostSecurityLevel.Unknown);
   });
 });

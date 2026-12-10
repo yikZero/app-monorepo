@@ -1,19 +1,7 @@
 import type { IUnsignedMessage } from '@onekeyhq/core/src/types';
-import {
-  type ISecurityCheckViewModel,
-  buildSecurityCheckModel,
-} from '@onekeyhq/kit/src/views/SignatureConfirm/components/SecurityCheckCard/securityCheckModel';
 import { stableStringify } from '@onekeyhq/shared/src/utils/stringUtils';
-import {
-  buildTransactionSecurityJsonRpc,
-  normalizeTransactionSecurityResult,
-} from '@onekeyhq/shared/src/utils/transactionSecurityUtils';
-import {
-  EHostSecurityLevel,
-  type IHostSecurity,
-} from '@onekeyhq/shared/types/discovery';
+import { buildTransactionSecurityJsonRpc } from '@onekeyhq/shared/src/utils/transactionSecurityUtils';
 import { EMessageTypesEth } from '@onekeyhq/shared/types/message';
-import type { ISignatureConfirmDisplay } from '@onekeyhq/shared/types/signatureConfirm';
 import type { ITransactionSecurityJsonRpc } from '@onekeyhq/shared/types/transactionSecurity';
 
 import {
@@ -22,7 +10,6 @@ import {
 } from '../../core/demoFetch';
 
 import {
-  DEFAULT_TRANSACTION_SECURITY_SCAN_DELAY_MS,
   type ITransactionSecurityDemoFixture,
   type ITransactionSecurityDemoRequest,
   PRIME_DEMO_SCENE_TRANSACTION_SECURITY_CHECK,
@@ -31,15 +18,10 @@ import {
   TRANSACTION_SECURITY_DEMO_ETHEREUM_REQUEST_TYPE,
 } from './types';
 
-import type { IntlShape } from 'react-intl';
-
 const EVM_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const UINT160_MAX = (1n << 160n) - 1n;
-const USDC_DECIMALS = 6;
 const USDC_ETH_ADDRESS = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
 const PERMIT2_ADDRESS = '0x000000000022d473030f116ddee9f6b43ac78ba3';
-
-type IIntl = Pick<IntlShape, 'formatMessage'>;
 
 export class TransactionSecurityDemoError extends Error {
   constructor(message: string) {
@@ -325,120 +307,6 @@ export function buildTransactionSecurityDemoJsonRpc(
     );
   }
   return jsonRpc;
-}
-
-export function buildTransactionSecurityDemoUrlSecurityInfo(
-  fixture: ITransactionSecurityDemoFixture,
-): IHostSecurity {
-  const origin = getTransactionSecurityDemoDisplayOrigin(fixture);
-  return {
-    host: new URL(origin).host,
-    level: EHostSecurityLevel.Unknown,
-    attackTypes: [],
-    phishingSite: false,
-    checkSources: [],
-    alert: '',
-    projectName: fixture.dapp.name,
-    createdAt: '2024-01-01T00:00:00.000Z',
-  };
-}
-
-export function buildTransactionSecurityDemoMessageDisplay(
-  fixture: ITransactionSecurityDemoFixture,
-): ISignatureConfirmDisplay {
-  return {
-    title: fixture.title,
-    components: [],
-    alerts: [],
-  };
-}
-
-export function getTransactionSecurityDemoScanDelayMs(
-  fixture: ITransactionSecurityDemoFixture,
-) {
-  return Number.isFinite(fixture.scanDelayMs)
-    ? Math.max(0, fixture.scanDelayMs)
-    : DEFAULT_TRANSACTION_SECURITY_SCAN_DELAY_MS;
-}
-
-export function buildTransactionSecurityDemoCheckModel({
-  fixture,
-  intl,
-  sceneKey,
-  isScanPending,
-}: {
-  fixture: ITransactionSecurityDemoFixture;
-  intl: IIntl;
-  sceneKey: string;
-  isScanPending: boolean;
-}): ISecurityCheckViewModel {
-  const unsignedMessage = buildTransactionSecurityDemoUnsignedMessage(fixture);
-  const jsonRpc = buildTransactionSecurityDemoJsonRpc(fixture);
-  const transactionSecurityInfo = isScanPending
-    ? undefined
-    : normalizeTransactionSecurityResult(fixture.securityResponse);
-  if (!isScanPending && !transactionSecurityInfo) {
-    throw new TransactionSecurityDemoError(
-      'Fixture securityResponse did not normalize to a usable Prime result',
-    );
-  }
-  const model = buildSecurityCheckModel({
-    kind: 'message',
-    requestKey: `${sceneKey}|${jsonRpc.method}`,
-    origin: getTransactionSecurityDemoDisplayOrigin(fixture),
-    urlSecurityInfo: isScanPending
-      ? undefined
-      : buildTransactionSecurityDemoUrlSecurityInfo(fixture),
-    messageDisplay: isScanPending
-      ? undefined
-      : buildTransactionSecurityDemoMessageDisplay(fixture),
-    unsignedMessage: isScanPending ? undefined : unsignedMessage,
-    isMessageParseFallback: false,
-    isParserPending: isScanPending,
-    isConfirmationRequired: false,
-    transactionSecurityInfo,
-    isTransactionSecurityPending: isScanPending,
-    isTransactionSecurityApplicable: true,
-    isPrimeUser: true,
-    intl,
-  });
-  // Demo summarizes site status in coverage, so omit the standalone Unverified row.
-  return {
-    ...model,
-    findings: model.findings.filter((finding) => finding.id !== 'site-unknown'),
-  };
-}
-
-export function formatUsdcPermitAmount(amount: string): string {
-  const amountValue = BigInt(amount);
-  if (amountValue >= UINT160_MAX) {
-    return 'Unlimited';
-  }
-  const base = 10n ** BigInt(USDC_DECIMALS);
-  const whole = amountValue / base;
-  const fraction = amountValue % base;
-  if (fraction === 0n) {
-    return whole.toString();
-  }
-  const fractionText = fraction
-    .toString()
-    .padStart(USDC_DECIMALS, '0')
-    .replace(/0+$/, '');
-  return `${whole.toString()}.${fractionText}`;
-}
-
-export function getTransactionSecurityDemoApproval(
-  fixture: ITransactionSecurityDemoFixture,
-) {
-  const typedData = parsePermitSingleTypedData(fixture.request.params[1]);
-  const amount = typedData.message.details.amount;
-  return {
-    amount,
-    amountLabel: formatUsdcPermitAmount(amount),
-    symbol: 'USDC',
-    spender: typedData.message.spender,
-    token: typedData.message.details.token,
-  };
 }
 
 function parseLocalPoint(value: unknown): { x: number; y: number } {

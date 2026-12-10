@@ -117,6 +117,7 @@ function FindingLine({
     <XStack
       gap="$2"
       alignItems="flex-start"
+      testID={`sign-guard-line-${line.id}`}
       {...(canOpen
         ? {
             ...getSignatureConfirmPressProps(() => actions.onOpen(line.id)),

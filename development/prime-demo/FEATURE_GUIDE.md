@@ -22,7 +22,7 @@
 | --- | --- |
 | `id` | 与目录名一致，小写字母、数字和连字符 |
 | `scene` | App 场景 id，必须在 `feature.mjs` 的 `RECORDABLE_SCENES` 和 App 的 `scenes/registry.ts` 里 |
-| `capture.readyMarker` | 场景何时可以开始操作，例如 `browserReady` |
+| `capture.readyMarker` | 场景何时可以开始操作，例如 `dappVisible` |
 | `capture.requiredMarkers` | 就绪时还要具备的其他节点；没有就留空数组 |
 | `capture.waitAfterReadyMs` | 就绪后等多久开始第一步 |
 | `capture.startMarker` / `endMarker` | 裁剪起止节点，可以是 marker 或步骤 id |
@@ -36,8 +36,8 @@
 ```json
 {
   "id": "showRiskDetails",
-  "testID": "sig-confirm-security-finding-tx-security-malicious_approval",
-  "waitForTestID": "sig-confirm-security-finding-details",
+  "testID": "sign-guard-line-tx-security-known_malicious_interaction",
+  "waitForTestID": "sign-guard-prime-details",
   "holdMs": 4150
 }
 ```

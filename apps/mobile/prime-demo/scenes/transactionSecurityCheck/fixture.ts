@@ -73,14 +73,10 @@ export function parseTransactionSecurityDemoFixture(
     securityResponse.detail,
     'securityResponse.detail',
   );
-  if (detail.code !== 'malicious_approval') {
+  requireFixtureString(detail, 'code');
+  if (!Array.isArray(detail.features) || detail.features.length < 1) {
     throw new PrimeDemoFixtureLoadError(
-      'Fixture securityResponse.detail.code must be "malicious_approval"',
-    );
-  }
-  if (!Array.isArray(detail.features) || detail.features.length < 3) {
-    throw new PrimeDemoFixtureLoadError(
-      'Fixture securityResponse.detail.features must include at least 3 rows',
+      'Fixture securityResponse.detail.features must include at least 1 row',
     );
   }
   if (detail.features.length > 8) {
@@ -98,6 +94,23 @@ export function parseTransactionSecurityDemoFixture(
       'Fixture request.params must be [accountAddress, typedData]',
     );
   }
+  const signatureParse = requireFixtureObject(
+    record.signatureParse,
+    'signatureParse',
+  );
+  const parseDisplay = requireFixtureObject(
+    signatureParse.display,
+    'signatureParse.display',
+  );
+  if (!Array.isArray(parseDisplay.components)) {
+    throw new PrimeDemoFixtureLoadError(
+      'Fixture signatureParse.display.components must be an array',
+    );
+  }
+  const siteSecurity = requireFixtureObject(
+    record.siteSecurity,
+    'siteSecurity',
+  );
   const metadata = requireFixtureObject(record.metadata, 'metadata');
   const fixture: ITransactionSecurityDemoFixture = {
     scene: PRIME_DEMO_SCENE_TRANSACTION_SECURITY_CHECK,
@@ -123,6 +136,10 @@ export function parseTransactionSecurityDemoFixture(
       params:
         request.params as ITransactionSecurityDemoFixture['request']['params'],
     },
+    signatureParse:
+      signatureParse as unknown as ITransactionSecurityDemoFixture['signatureParse'],
+    siteSecurity:
+      siteSecurity as unknown as ITransactionSecurityDemoFixture['siteSecurity'],
     securityResponse: securityResponse as ITransactionSecurityCheckResultRaw,
     metadata: {
       provenance: requireFixtureString(metadata, 'provenance'),

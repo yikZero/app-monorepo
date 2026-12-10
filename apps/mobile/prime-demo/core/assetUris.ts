@@ -25,3 +25,12 @@ export function getPrimeDemoTokenIconUri(symbol: string) {
   }
   return PRIME_DEMO_ASSET_URIS.eth;
 }
+
+// Fixture data names assets by their fixture-server path ("/assets/usdc.png"),
+// as a server reply would carry a logo URL; resolve to the cache-busted URI.
+export function resolvePrimeDemoAssetPath(value: string) {
+  if (!/^\/assets\/[a-z0-9-]+\.png$/i.test(value)) {
+    return value;
+  }
+  return `${PRIME_DEMO_LOCAL_ORIGIN}${value}?${ASSET_QUERY}`;
+}

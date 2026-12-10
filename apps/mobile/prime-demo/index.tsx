@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 import { hideAsync } from 'expo-splash-screen';
-import { LogBox } from 'react-native';
+import { LogBox, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { RootSiblingParent } from 'react-native-root-siblings';
 
@@ -11,9 +11,21 @@ import { ImperativeOverlayMountHost } from '@onekeyhq/components/src/shared/impe
 import BootRecovery from '@onekeyhq/shared/src/modules/BootRecovery';
 
 import { HyperlinkTextStub } from './core/HyperlinkTextStub';
+import {
+  PRIME_DEMO_VIEWPORT_HEIGHT,
+  applyPrimeDemoViewport,
+} from './core/viewport';
 import { PrimeDemoApp } from './PrimeDemoApp';
 
-const rootStyle = { flex: 1 } as const;
+const rootStyle = { flex: 1, backgroundColor: '#FFFFFF' } as const;
+// Everything, sheets and overlays included, lays out in the part of the
+// screen the video shows (see core/viewport.ts).
+const viewportStyle = {
+  height: PRIME_DEMO_VIEWPORT_HEIGHT,
+  overflow: 'hidden',
+} as const;
+
+applyPrimeDemoViewport();
 
 if (__DEV__) {
   LogBox.ignoreAllLogs(true);
@@ -39,20 +51,22 @@ function PrimeDemoRoot() {
 
   return (
     <GestureHandlerRootView style={rootStyle}>
-      <RootSiblingParent>
-        <ConfigProvider
-          theme="light"
-          locale="en-US"
-          HyperlinkText={HyperlinkTextStub}
-        >
-          <PrimeDemoApp />
-          {/* Same imperative hosts as the app's FullWindowOverlayContainer:
+      <View style={viewportStyle}>
+        <RootSiblingParent>
+          <ConfigProvider
+            theme="light"
+            locale="en-US"
+            HyperlinkText={HyperlinkTextStub}
+          >
+            <PrimeDemoApp />
+            {/* Same imperative hosts as the app's FullWindowOverlayContainer:
               Dialog / Popover content mounts here and presents natively. */}
-          <ImperativeOverlayMountHost target="global" />
-          <ImperativeOverlayMountHost target="page" />
-          <Toaster />
-        </ConfigProvider>
-      </RootSiblingParent>
+            <ImperativeOverlayMountHost target="global" />
+            <ImperativeOverlayMountHost target="page" />
+            <Toaster />
+          </ConfigProvider>
+        </RootSiblingParent>
+      </View>
     </GestureHandlerRootView>
   );
 }

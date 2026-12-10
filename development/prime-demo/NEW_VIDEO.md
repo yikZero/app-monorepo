@@ -39,13 +39,14 @@ apps/mobile/prime-demo/
    - `index.tsx`：导出 `IPrimeDemoScene`，包括 `id`、`parseFixture`、`initialRoute`、`renderScreens(Stack)`（返回一个 `<Stack.Group>`，路由名加场景前缀，所有场景共用一个导航器）。
 2. 在 `scenes/registry.ts` 的 `PRIME_DEMO_SCENES` 里加上它；在 `development/prime-demo/feature.mjs` 的 `RECORDABLE_SCENES` 里加同一个 id。
 3. 报告 marker（`core/reportMarker.ts` 的 `reportPrimeDemoMarker`）：
-   - 一个就绪 marker：首屏转场结束、关键控件已有正尺寸布局、图片已加载时再报，例如 `browserReady`。录制从它开始计时。
+   - 一个就绪 marker：首屏转场结束、关键控件已有正尺寸布局、图片已加载时再报，例如 `dappVisible`。录制从它开始计时。
    - 需要等待的页面状态各报一个，例如 `securityResultReady`。点击之后的"页面已变化"优先用 testID 出现 / 消失判断，不需要 marker。
    - 每个 marker 带上 `sceneKey`（路由参数里有），工具只认当次场景的 marker。
-4. 给要点的控件和要等的内容加 testID。演示自己的控件用 `core/testIDs.ts`；产品组件已有 testID 就直接用（`dialog-header-close`、`popover-btn-close`、`sig-confirm-*` 等）。产品组件缺 testID 时只加一个 `testID` 属性，不改行为，并在提交说明里写清楚。
+4. 给要点的控件和要等的内容加 testID。演示自己的控件用 `core/testIDs.ts`；产品组件已有 testID 就直接用（`nav-header-back`、`nav-header-close`、`sign-guard-prime-details`、`sig-confirm-*` 等）。产品组件缺 testID 时只加一个 `testID` 属性，不改行为，并在提交说明里写清楚。
 5. 新资源图放 `assets/`，在 `development/prime-demo/scripts/fixture-server.js` 的 `ASSET_FILES` 里登记，用 `core/assetUris.ts` 的地址引用（走本地 fixture 服务，不依赖 Metro 资源 URL）。
-6. 如果新页面引用了会启动后台或读写持久存储的模块，Metro 打包或运行时会报错：在 `metro.config.js` 的 `pickStub` 里加替身，替身放 `stubs/`。
-7. 本地端口不要写死：要访问 fixture 服务用 `core/demoFetch.ts` 的 `PRIME_DEMO_LOCAL_ORIGIN` / `PRIME_DEMO_URLS`。
+6. 想用产品的整页（例如 `MessageConfirm`）而不是拼组件时，页面向后台要的数据由场景回答：在打开页面前调用 `stubs/backgroundApiProxy.ts` 的 `setPrimeDemoServiceOverrides({ serviceXxx: { method: async () => ... } })`，参照 `transactionSecurityCheck/services.ts`。没回答的方法返回 `undefined`，页面上通常表现为某一行空着。只在开发者设置里打开的产品功能，在 `entry.ts` 的 `__ONEKEY_JOTAI_INIT_STATES__` 里给初始值。
+7. 如果新页面引用了会启动后台或读写持久存储的模块，Metro 打包或运行时会报错：在 `metro.config.js` 的 `pickStub` 里加替身，替身放 `stubs/`。
+8. 本地端口不要写死：要访问 fixture 服务用 `core/demoFetch.ts` 的 `PRIME_DEMO_LOCAL_ORIGIN` / `PRIME_DEMO_URLS`。
 
 JS 层改动不需要重建 `.app`；只有新场景引入了 App 里还没有的原生模块时，才要 `demo.mjs build-ios`。
 
@@ -61,7 +62,7 @@ cp -R development/prime-demo/features/transaction-security-check development/pri
 | --- | --- |
 | `feature.json` | `id`（= 目录名）、`title`、`scene`；`capture.readyMarker` / `startMarker` / `endMarker`；`capture.steps`（见下）；`compose.holdSeconds` |
 | `fixture.json` | 新场景的固定数据，顶层 `scene` 与场景 id 相同 |
-| `camera.json` | 镜头：每个 move 绑定一个步骤 id 或 marker，`arriveBefore` / `arriveAfter` 二选一，曲线沿用 `smootherstep`、移动 1.0s |
+| `camera.json` | 默认固定 `{ "keyframes": [{ "at": 0, "y": 0 }] }`：演示在 393×517 的视口里排版（`core/viewport.ts`），内容都在可见区，不用移动镜头。确实要移动时，每个 move 绑定一个步骤 id 或 marker，曲线用 `smootherstep`、1.0s |
 | `taps.json` | 每个点击步骤一条事件，`marker` 写步骤 id；样式块原样保留（半径 14、0.46、涟漪 `#A8B3AE` 0.28、0.85s） |
 | `layout` | 保持 `../../presets/prime-393x852.json`，不要复制改 preset |
 

@@ -18,6 +18,21 @@ type IRootModule = typeof import('./index');
   }
 ).__ONEKEY_RUNTIME_KIND__ = 'main';
 
+// Global atoms read this snapshot as their starting value (kit-bg
+// states/jotai/utils crossAtomBuilder); there is no background to sync them.
+// The demo shows the new confirm page (developer setting "newConfirmLayout",
+// #15046). Only this demo bundle sets it; the wallet's defaults are untouched.
+(
+  globalThis as typeof globalThis & {
+    __ONEKEY_JOTAI_INIT_STATES__?: Record<string, unknown>;
+  }
+).__ONEKEY_JOTAI_INIT_STATES__ = {
+  devSettingsPersistAtom: {
+    enabled: true,
+    settings: { newConfirmLayout: true },
+  },
+};
+
 require('@onekeyhq/shared/src/polyfills/polyfillsPlatform');
 require('@onekeyhq/shared/src/polyfills/reactCreateElementShim');
 const { finishMobileLockdown } =

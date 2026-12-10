@@ -181,10 +181,10 @@ test('bundled transaction-security-check feature files and capture wiring', () =
   assert.equal(feature.id, 'transaction-security-check');
   assert.equal(feature.scene, 'transaction-security-check');
   assert.equal(feature.layout, '../../presets/prime-393x852.json');
-  assert.equal(feature.capture.readyMarker, 'browserReady');
+  assert.equal(feature.capture.readyMarker, 'dappVisible');
   assert.deepEqual(feature.capture.requiredMarkers, []);
-  assert.equal(feature.capture.startMarker, 'browserReady');
-  assert.equal(feature.capture.endMarker, 'closeCoverage');
+  assert.equal(feature.capture.startMarker, 'dappVisible');
+  assert.equal(feature.capture.endMarker, 'closeRiskDetails');
   assertFiniteNonNegative(feature.capture.waitAfterReadyMs, 'waitAfterReadyMs');
   assertFiniteNonNegative(
     feature.capture.startOffsetSeconds,
@@ -201,18 +201,10 @@ test('bundled transaction-security-check feature files and capture wiring', () =
   const camera = JSON.parse(
     fs.readFileSync(path.join(dir, 'camera.json'), 'utf8'),
   );
-  assert.equal(camera.initialY, 0);
-  assert.deepEqual(
-    camera.moves.map((move) => move.marker),
-    ['closeRiskDetails', 'showCoverage', 'closeCoverage', 'closeCoverage'],
-  );
-  assert.equal(camera.moves[3].y, 0);
-  for (const move of camera.moves) {
-    assertFiniteNonNegative(move.duration, `${move.marker} duration`);
-  }
-  assert.equal(feature.capture.steps.length, 6);
+  assert.deepEqual(camera.keyframes, [{ at: 0, y: 0 }]);
+  assert.equal(feature.capture.steps.length, 3);
   const stepIds = feature.capture.steps.map((step) => step.id);
-  assert.equal(stepIds.at(-1), 'closeCoverage');
+  assert.equal(stepIds.at(-1), 'closeRiskDetails');
   assert.ok(!stepIds.includes('confirm'));
   for (const step of feature.capture.steps) {
     assertFiniteNonNegative(step.holdMs, `${step.id} holdMs`);
@@ -267,7 +259,7 @@ test('checkFeature validates the bundled transaction-security-check feature', as
   const result = await checkFeature('transaction-security-check');
   assert.equal(result.feature.id, 'transaction-security-check');
   assert.equal(result.layout.source, 'loadLayoutConfig');
-  assert.equal(result.feature.capture.steps.length, 6);
+  assert.equal(result.feature.capture.steps.length, 3);
   assert.equal(result.feature.capture.interaction, null);
 });
 

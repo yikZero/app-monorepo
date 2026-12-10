@@ -1,86 +1,194 @@
 {
   "scene": "transaction-security-check",
-  "title": "Permit2",
-  "origin": "https://rewards.example.com",
-  "accountAddress": "0x13b30304dAa2129a21e42df663e8f49C49b276e8",
+  "title": "Permit2 Approval",
+  "origin": "https://season3-rewards.com",
+  "accountAddress": "0x3389244aD7427F0Ba8fBd4E2a3c6f57AeAb037D8",
   "accountLabel": "Wallet 1 / Account #1",
   "networkName": "Ethereum",
-  "scanDelayMs": 1000,
+  "scanDelayMs": 1600,
+  "opening": "dapp",
   "dapp": {
     "name": "Rewards",
     "url": "/dapp",
     "ctaLabel": "Claim",
     "rewardAmount": "125",
-    "rewardSymbol": "USDC"
+    "rewardSymbol": "USDC",
+    "eyebrow": "Season 3 rewards",
+    "hint": "Ready to claim on Ethereum",
+    "finePrint": "Signature only · No gas fee"
   },
   "request": {
     "method": "eth_signTypedData_v4",
     "params": [
-      "0x13b30304dAa2129a21e42df663e8f49C49b276e8",
+      "0x3389244aD7427F0Ba8fBd4E2a3c6f57AeAb037D8",
       {
         "types": {
           "EIP712Domain": [
-            { "name": "name", "type": "string" },
-            { "name": "chainId", "type": "uint256" },
-            { "name": "verifyingContract", "type": "address" }
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "chainId",
+              "type": "uint256"
+            },
+            {
+              "name": "verifyingContract",
+              "type": "address"
+            }
           ],
           "PermitSingle": [
-            { "name": "details", "type": "PermitDetails" },
-            { "name": "spender", "type": "address" },
-            { "name": "sigDeadline", "type": "uint256" }
+            {
+              "name": "details",
+              "type": "PermitDetails"
+            },
+            {
+              "name": "spender",
+              "type": "address"
+            },
+            {
+              "name": "sigDeadline",
+              "type": "uint256"
+            }
           ],
           "PermitDetails": [
-            { "name": "token", "type": "address" },
-            { "name": "amount", "type": "uint160" },
-            { "name": "expiration", "type": "uint48" },
-            { "name": "nonce", "type": "uint48" }
+            {
+              "name": "token",
+              "type": "address"
+            },
+            {
+              "name": "amount",
+              "type": "uint160"
+            },
+            {
+              "name": "expiration",
+              "type": "uint48"
+            },
+            {
+              "name": "nonce",
+              "type": "uint48"
+            }
           ]
         },
         "primaryType": "PermitSingle",
         "domain": {
           "name": "Permit2",
           "chainId": 1,
-          "verifyingContract": "0x000000000022D473030f116DDee9F6B43aC78BA3"
+          "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
         },
         "message": {
           "details": {
             "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
             "amount": "1461501637330902918203684832716283019655932542975",
-            "expiration": "281474976710655",
+            "expiration": "1804723200",
             "nonce": "0"
           },
-          "spender": "0x111122223333444455556666777788889999aaaa",
-          "sigDeadline": "281474976710655"
+          "spender": "0x4b771d1aE06901A9f1B4D07aB1BC6c144f4EfE32",
+          "sigDeadline": "1799539200"
         }
       }
     ]
   },
+  "signatureParse": {
+    "type": "permit",
+    "accountAddress": "0x3389244aD7427F0Ba8fBd4E2a3c6f57AeAb037D8",
+    "isConfirmationRequired": true,
+    "display": {
+      "title": "Permit2 Approval",
+      "components": [
+        {
+          "type": "network",
+          "label": "Network",
+          "networkId": "evm--1"
+        },
+        {
+          "type": "address",
+          "label": "Account address",
+          "address": "0x3389244aD7427F0Ba8fBd4E2a3c6f57AeAb037D8",
+          "isNavigable": false,
+          "tags": []
+        },
+        {
+          "type": "divider"
+        },
+        {
+          "type": "tokenApproval",
+          "label": "Asset",
+          "token": {
+            "price": "0.99987",
+            "price24h": "0.0012",
+            "info": {
+              "uniqueKey": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+              "address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+              "decimals": 6,
+              "isNative": false,
+              "logoURI": "/assets/usdc.png",
+              "name": "USD Coin",
+              "symbol": "USDC",
+              "totalSupply": "",
+              "riskLevel": 1
+            }
+          },
+          "amount": "1461501637330902918203684832716283019655932542975",
+          "amountParsed": "1461501637330902918203684832716283019655932.542975",
+          "balance": "4820350000",
+          "balanceParsed": "4820.35",
+          "isEditable": false,
+          "isInfiniteAmount": true
+        },
+        {
+          "type": "datetime",
+          "label": "Signature expire time",
+          "format": "duration",
+          "value": 1799539200
+        },
+        {
+          "type": "datetime",
+          "label": "Approval expire time",
+          "format": "duration",
+          "value": 1804723200
+        },
+        {
+          "type": "address",
+          "label": "Approve to",
+          "address": "0x4b771d1aE06901A9f1B4D07aB1BC6c144f4EfE32",
+          "isNavigable": true,
+          "tags": [
+            {
+              "displayType": "warning",
+              "value": "Initial interact"
+            }
+          ]
+        }
+      ],
+      "alerts": [
+        "Malicious signatures can lead to asset loss. Make sure the dApp is trustworthy to prevent losing your assets."
+      ]
+    }
+  },
+  "siteSecurity": {
+    "host": "season3-rewards.com",
+    "level": "unknown",
+    "attackTypes": [],
+    "phishingSite": false,
+    "checkSources": [],
+    "alert": "",
+    "projectName": "",
+    "createdAt": ""
+  },
   "securityResponse": {
     "level": "high",
     "detail": {
-      "code": "malicious_approval",
-      "title": "Approval to a high-risk spender",
-      "content": "This Permit2 signature would grant a high-risk spender access to your USDC.",
+      "code": "known_malicious_interaction",
+      "title": "Address flagged for malicious activity",
+      "content": "An address in this transaction is associated with risk.",
       "features": [
         {
           "level": "high",
-          "code": "high_risk_spender",
-          "title": "High-risk spender",
-          "content": "The spender is associated with wallet-drainer activity.",
-          "address": "0x111122223333444455556666777788889999aaaa"
-        },
-        {
-          "level": "high",
-          "code": "wallet_drainer",
-          "title": "Wallet-drainer behavior",
-          "content": "This address shows patterns associated with stealing assets through token approvals.",
-          "address": "0x111122223333444455556666777788889999aaaa"
-        },
-        {
-          "level": "unknown",
-          "code": "permit_asset_access",
-          "title": "Permit grants asset access",
-          "content": "Allows the spender to transfer all USDC in this account until the allowance is revoked or expires."
+          "code": "KNOWN_MALICIOUS_ADDRESS",
+          "title": "Known malicious address",
+          "content": "This address has recorded malicious activity",
+          "address": "0x4b771d1aE06901A9f1B4D07aB1BC6c144f4EfE32"
         }
       ]
     }
@@ -89,6 +197,6 @@
     "provenance": "synthetic-demonstration",
     "liveBackend": false,
     "docsUrl": "https://docs.blockaid.io/api-reference/end-user-protection/transaction-scanning/evm/transaction-scanning-evm/evm-transaction-scanning-response-reference",
-    "notes": "Fixed high-risk Prime Transaction security check payload for repeatable recordings. Visible origin https://rewards.example.com is synthetic presentation only, not a live detected domain. WebView and fetch stay on the local fixture server (/dapp on its configured port). Risk is the spender/drainer behavior, not unlimited approval alone. Not a live backend verdict."
+    "notes": "Fixed Prime Transaction security check payload for repeatable recordings. season3-rewards.com was unregistered on 2026-12-11 (Verisign RDAP 404, whois no match, no DNS records); account and spender are random checksum addresses with no code, nonce or balance on Ethereum (2026-12-11). signatureParse follows the recorded parse-signature replies in packages/kit/src/views/SignatureConfirm/pageModel/__fixtures__ (permit2_eoa); securityResponse follows the live utility response shape in transactionSecurityUtils.test.ts with the Blockaid KNOWN_MALICIOUS_ADDRESS feature wording. WebView and fetch stay on the local fixture server. Not a live backend verdict."
   }
 }

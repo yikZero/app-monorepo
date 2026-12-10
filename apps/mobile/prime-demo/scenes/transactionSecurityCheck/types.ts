@@ -1,3 +1,5 @@
+import type { IHostSecurity } from '@onekeyhq/shared/types/discovery';
+import type { IParseMessageResp } from '@onekeyhq/shared/types/signatureConfirm';
 import type { ITransactionSecurityCheckResultRaw } from '@onekeyhq/shared/types/transactionSecurity';
 
 export const PRIME_DEMO_SCENE_TRANSACTION_SECURITY_CHECK =
@@ -50,6 +52,11 @@ export type ITransactionSecurityDemoFixture = {
   opening: ITransactionSecurityDemoOpening;
   dapp: ITransactionSecurityDemoDapp;
   request: ITransactionSecurityDemoRequest;
+  // What the wallet server's parse-signature returns for the request; token
+  // logo paths ("/assets/...") resolve against the fixture server.
+  signatureParse: IParseMessageResp;
+  // The site check (discover/check-host) for `origin`.
+  siteSecurity: IHostSecurity;
   securityResponse: ITransactionSecurityCheckResultRaw;
   metadata?: ITransactionSecurityDemoMetadata;
 };
@@ -63,7 +70,8 @@ export const TRANSACTION_SECURITY_DEMO_DAPP_READY_TYPE =
 export const TRANSACTION_SECURITY_DEMO_ETHEREUM_REQUEST_TYPE =
   'prime-demo-ethereum-request';
 
-export const TRANSACTION_SECURITY_DEMO_FINDING_ID =
-  'tx-security-malicious_approval';
-
 export const DEFAULT_TRANSACTION_SECURITY_SCAN_DELAY_MS = 1400;
+
+// An HD account id, so the page treats it as a software wallet (no device
+// prompt); the scene's services answer for it.
+export const TRANSACTION_SECURITY_DEMO_ACCOUNT_ID = "hd-1--m/44'/60'/0'/0/0";

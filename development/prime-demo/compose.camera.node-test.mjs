@@ -350,18 +350,16 @@ test('validateCameraConfig defaults initialY and easing, rejects mixed forms', (
   );
 });
 
-test('bundled feature camera uses event-relative smootherstep moves', () => {
+test('bundled feature camera stays still at the top', () => {
   const feature = validateCameraConfig(
     JSON.parse(fs.readFileSync(FEATURE_CAMERA_PATH, 'utf8')),
   );
-  assert.equal(feature.mode, 'moves');
-  assert.deepEqual(feature.moves[0], {
-    marker: 'closeRiskDetails',
-    arriveBefore: 2.8,
-    duration: 1,
-    y: 230,
-    easing: 'smootherstep',
-  });
+  // The demo lays out in the visible part of the screen (core/viewport.ts).
+  assert.equal(feature.mode, 'keyframes');
+  assert.deepEqual(
+    feature.keyframes.map(({ at, y }) => ({ at, y })),
+    [{ at: 0, y: 0 }],
+  );
 });
 
 test('legacy keyframes resolve without take and keep authored times', () => {

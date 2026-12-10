@@ -46,23 +46,30 @@ function fetchText(url) {
 test('canonical fixture is a synthetic PermitSingle high-risk spender demo', () => {
   const fixture = readJson(FIXTURE_PATH);
   assert.equal(fixture.scene, 'transaction-security-check');
-  assert.equal(fixture.origin, 'https://rewards.example.com');
+  assert.equal(fixture.origin, 'https://season3-rewards.com');
+  assert.equal(fixture.opening, 'dapp');
   assert.equal(fixture.dapp.url, '/dapp');
   assert.notEqual(fixture.origin, fixture.dapp.url);
   assert.equal(fixture.request.method, 'eth_signTypedData_v4');
   assert.equal(fixture.request.params[1].primaryType, 'PermitSingle');
-  assert.equal(fixture.securityResponse.detail.code, 'malicious_approval');
-  assert.equal(fixture.metadata.provenance, 'synthetic-demonstration');
-  assert.match(fixture.metadata.notes, /synthetic presentation/);
-  assert.equal(fixture.securityResponse.detail.features.length, 3);
+  assert.equal(fixture.signatureParse.type, 'permit');
+  assert.equal(fixture.siteSecurity.level, 'unknown');
   assert.equal(
-    fixture.securityResponse.detail.features[0].code,
-    'high_risk_spender',
+    fixture.securityResponse.detail.code,
+    'known_malicious_interaction',
   );
-  assert.doesNotMatch(
-    JSON.stringify(fixture.securityResponse),
-    /unlimited_approval/,
+  assert.equal(fixture.metadata.provenance, 'synthetic-demonstration');
+  assert.equal(fixture.metadata.liveBackend, false);
+  const spender = fixture.request.params[1].message.spender;
+  assert.deepEqual(
+    fixture.securityResponse.detail.features.map((feature) => feature.address),
+    [spender],
   );
+  // Mixed-case checksum addresses, not placeholders.
+  for (const address of [fixture.accountAddress, spender]) {
+    assert.match(address, /^0x(?=.*[a-f])(?=.*[A-F])[0-9a-fA-F]{40}$/);
+  }
+  assert.doesNotMatch(JSON.stringify(fixture), /example\.com|0x1111/);
   assert.doesNotMatch(fixture.dapp.name, /demo/i);
 });
 

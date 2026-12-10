@@ -12,7 +12,7 @@ description: 制作和维护 OneKey Prime 权益介绍页的演示视频（iPhon
 需要一个 `yikzero/prime-video-kit` 分支的 worktree：
 
 - 当前 session 的 worktree 已经是这个分支（`git branch --show-current`），直接用。
-- 否则在本 session 的 worktree 里 `git fetch origin yikzero/prime-video-kit` 后合并或切过去；任务要求在最新 x 上做时，先 `git fetch upstream x` 再把 x 合进来，冲突集中在 `apps/mobile/prime-demo/` 和 SecurityCheckCard 的一个 testID。
+- 否则在本 session 的 worktree 里 `git fetch origin yikzero/prime-video-kit` 后合并或切过去；任务要求在最新 x 上做时，先 `git fetch upstream x` 再把 x 合进来，冲突集中在 `apps/mobile/prime-demo/` 和 `SignGuardFindingDetails.tsx` 的一个 testID；合完先用 still.mjs 截图看确认页有没有变。
 - 依赖：`node_modules` 由 Gooko 的 setup 装好；缺了就 `yarn install --immutable`。
 
 然后读 `development/prime-demo/README.md`，新增视频再读 `NEW_VIDEO.md`。

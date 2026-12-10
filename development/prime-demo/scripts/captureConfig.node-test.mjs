@@ -324,26 +324,19 @@ test('bundled transaction-security-check timing resolves from its configuration'
     parseCaptureConfigObject(raw.capture),
   );
   assert.equal(timing.interaction, null);
-  assert.equal(timing.readyMarker, 'browserReady');
+  assert.equal(timing.readyMarker, 'dappVisible');
   assert.deepEqual(timing.requiredMarkers, []);
   assert.equal(timing.waitAfterReadyMs, raw.capture.waitAfterReadyMs);
   assert.equal(timing.startOffsetSeconds, raw.capture.startOffsetSeconds);
   assert.equal(timing.endCushionSeconds, raw.capture.endCushionSeconds);
-  assert.equal(timing.startMarker, 'browserReady');
-  assert.equal(timing.endMarker, 'closeCoverage');
+  assert.equal(timing.startMarker, 'dappVisible');
+  assert.equal(timing.endMarker, 'closeRiskDetails');
   assert.deepEqual(
     timing.steps.map((step) => step.id),
-    [
-      'openDapp',
-      'requestSignature',
-      'showRiskDetails',
-      'closeRiskDetails',
-      'showCoverage',
-      'closeCoverage',
-    ],
+    ['requestSignature', 'showRiskDetails', 'closeRiskDetails'],
   );
-  assert.equal(timing.steps[1].pointMarker, 'dappReady');
-  assert.equal(timing.steps[5].holdMs, raw.capture.steps[5].holdMs);
+  assert.equal(timing.steps[0].pointMarker, 'dappReady');
+  assert.equal(timing.steps[2].holdMs, raw.capture.steps[2].holdMs);
   assert.equal(
     resolveRequestedEndOffsetSeconds(timing),
     raw.capture.endCushionSeconds,

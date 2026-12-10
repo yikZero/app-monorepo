@@ -466,7 +466,6 @@ function SecurityCheckFindingRow({
 
   return (
     <FindingRowFrame
-      testID={`sig-confirm-security-finding-${finding.id}`}
       gap="$1.5"
       alignItems="flex-start"
       justifyContent="flex-start"

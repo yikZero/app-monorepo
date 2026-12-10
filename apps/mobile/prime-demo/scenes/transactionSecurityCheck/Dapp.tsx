@@ -14,12 +14,11 @@ import {
 import { reportPrimeDemoMarker } from '../../core/reportMarker';
 import { PrimeDemoTestIDs } from '../../core/testIDs';
 
-import { DemoBrowserBottomBar, DemoBrowserHeader } from './BrowserChrome';
+import { DemoBrowserHeader } from './BrowserChrome';
 import {
   TransactionSecurityDemoError,
   getTransactionSecurityDemoAccountName,
   getTransactionSecurityDemoDappUrl,
-  getTransactionSecurityDemoDisplayHost,
   isMatchingTransactionSecurityDemoRequest,
   parseTransactionSecurityDemoDappPreparedMessage,
   parseTransactionSecurityDemoDappReadyMessage,
@@ -84,7 +83,6 @@ export function TransactionSecurityDemoDapp({
 }) {
   const insets = useSafeAreaInsets();
   const dappUrl = getTransactionSecurityDemoDappUrl(fixture);
-  const displayHost = getTransactionSecurityDemoDisplayHost(fixture);
   const webViewRef = useRef<ReactNativeWebView | null>(null);
   const preparedRef = useRef(false);
   const readyReportedRef = useRef(false);
@@ -315,7 +313,6 @@ export function TransactionSecurityDemoDapp({
           incognito
         />
       </View>
-      <DemoBrowserBottomBar bottomInset={insets.bottom} host={displayHost} />
       {!isPrepared && !errorMessage ? (
         <YStack
           position="absolute"

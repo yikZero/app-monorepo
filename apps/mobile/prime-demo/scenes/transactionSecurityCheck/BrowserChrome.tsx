@@ -9,22 +9,19 @@ import {
 import { AccountAvatar } from '@onekeyhq/kit/src/components/AccountAvatar';
 import { NetworkAvatarBase } from '@onekeyhq/kit/src/components/NetworkAvatar';
 import { BrowserChromeCapsule } from '@onekeyhq/kit/src/views/Discovery/components/MobileBrowser/BrowserChromeCapsule';
-import {
-  BROWSER_CHROME_CAPSULE_HEIGHT,
-  BROWSER_HEADER_HEIGHT,
-} from '@onekeyhq/kit/src/views/Discovery/config/Animation.constants';
+import { BROWSER_HEADER_HEIGHT } from '@onekeyhq/kit/src/views/Discovery/config/Animation.constants';
 
 import { PRIME_DEMO_ASSET_URIS } from '../../core/assetUris';
 
-// Static copies of the iPhone in-app browser chrome on x
-// (MobileBrowserHeader / MobileBrowserBottomBar.native): the real ones read
+// A static copy of the iPhone in-app browser header on x
+// (MobileBrowserHeader). The bottom bar sits below the part of the screen the
+// video shows, so the demo leaves it out. The real ones read
 // tabs, connected accounts and network presets from the background runtime,
 // which the demo does not run. Same capsules, sizes and icons; no behavior.
 
 const HEADER_EDGE_INSET = 16;
 const ACCOUNT_CHIP_HEIGHT = 36;
 const ACCOUNT_CHIP_RADIUS = 10;
-const BAR_SIDE_PADDING = 16;
 
 export function DemoBrowserHeader({
   topInset,
@@ -97,76 +94,5 @@ export function DemoBrowserHeader({
         </BrowserChromeCapsule>
       </XStack>
     </YStack>
-  );
-}
-
-export function DemoBrowserBottomBar({
-  bottomInset,
-  host,
-}: {
-  bottomInset: number;
-  host: string;
-}) {
-  return (
-    <XStack
-      position="absolute"
-      left={0}
-      right={0}
-      bottom={Math.max(bottomInset, 8)}
-      h={BROWSER_CHROME_CAPSULE_HEIGHT}
-      px={BAR_SIDE_PADDING}
-      gap="$2"
-      alignItems="center"
-      pointerEvents="none"
-    >
-      <BrowserChromeCapsule>
-        <Stack
-          w={20}
-          h={20}
-          borderWidth={1.5}
-          borderColor="$icon"
-          borderRadius={5}
-          alignItems="center"
-          justifyContent="center"
-        >
-          <SizableText size="$bodySmMedium">1</SizableText>
-        </Stack>
-      </BrowserChromeCapsule>
-      <Stack flex={1}>
-        <BrowserChromeCapsule px="$2">
-          <IconButton
-            variant="tertiary"
-            icon="ChevronLeftOutline"
-            iconSize="$5"
-            disabled
-            testID="prime-demo-browser-back"
-          />
-          <XStack
-            flex={1}
-            gap="$1.5"
-            alignItems="center"
-            justifyContent="center"
-          >
-            <Icon name="InfoCircleOutline" size="$5" color="$iconSubdued" />
-            <SizableText size="$bodyMdMedium" numberOfLines={1}>
-              {host}
-            </SizableText>
-          </XStack>
-          <IconButton
-            variant="tertiary"
-            icon="RefreshCwOutline"
-            iconSize="$5"
-            testID="prime-demo-browser-refresh"
-          />
-        </BrowserChromeCapsule>
-      </Stack>
-      <BrowserChromeCapsule>
-        <IconButton
-          variant="tertiary"
-          icon="DotHorOutline"
-          testID="prime-demo-browser-options"
-        />
-      </BrowserChromeCapsule>
-    </XStack>
   );
 }

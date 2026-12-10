@@ -82,7 +82,7 @@ apps/mobile/prime-demo/    App 内演示壳：入口、Metro 配置、场景、s
 
 Rewards 的书签、dApp 页头和签名页图标共用 `apps/mobile/prime-demo/assets/rewards.png`；编辑同目录 SVG 后导出为 512×512 PNG，再重录。
 
-镜头绑定实际操作节点：配置移动时长和事件前后到位时间，脚本从每次原片的节点推算开始时间。`arriveBefore` 提前到位，`arriveAfter` 事件后到位，二选一。
+Transaction security check 从 2026-12-11 起镜头固定：演示在 393×517pt 的视口里排版，内容都在成片可见区（见 TRANSACTION_SECURITY.md）。需要移动镜头的 feature 仍可用 moves：镜头绑定实际操作节点：配置移动时长和事件前后到位时间，脚本从每次原片的节点推算开始时间。`arriveBefore` 提前到位，`arriveAfter` 事件后到位，二选一。
 
 ## App 接入方式
 
@@ -90,7 +90,7 @@ Rewards 的书签、dApp 页头和签名页图标共用 `apps/mobile/prime-demo/
 
 - `record` 在 `apps/mobile` 下运行 `yarn react-native start --config prime-demo/metro.config.js`。这份配置包装 App 的 Metro 配置，把 App 请求的入口换成 `prime-demo/entry.ts`，并把 `backgroundApiProxy`、`appStorage` 等换成内存 stub，缓存单独命名。
 - 专用 `.app` 是普通 Debug 模拟器包（`demo.mjs build-ios`，用仓库自己的 Podfile.lock）。Detox 启动它时带 `-RCT_jsLocation localhost:<Metro 端口>` 和 `-primeDemoFixtureOrigin http://localhost:<fixture 端口>`，所以 App 连到演示 Metro、演示 JS 连到 fixture 服务。
-- 产品代码只加了一个 testID：`SecurityCheckCard` 的风险行 `sig-confirm-security-finding-<finding.id>`，不影响行为。`apps/mobile/index.ts`、`metro.config.js`、`package.json`、环境变量都没有改。
+- 产品代码只加了一个 testID：新版确认页风险行 `sign-guard-line-<line.id>`（`SignGuardFindingDetails.tsx`），不影响行为。`apps/mobile/index.ts`、`metro.config.js`、`package.json`、环境变量都没有改。
 
 JS / TS 页面改动直接重录；React Native、Expo 或原生依赖变化（`doctor record` 会提示 `.app` 与 Podfile.lock 不匹配）时先 `build-ios`。
 

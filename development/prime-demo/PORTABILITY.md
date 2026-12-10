@@ -72,4 +72,4 @@ node development/prime-demo/demo.mjs replay $F/renders/2026-09-10T01-23-04-569Z 
 - `$PRIME_DEMO_HOME/native/build.json`：当前 `.app` 对应的提交和 Podfile.lock。
 - [VALIDATION.md](VALIDATION.md)：每次环境变化后的实际验收结果。
 
-环境预检只说明检查项满足，不能代替真实录制。新机器第一次录制后要看：首帧、完整 Checking、风险详情、检查范围、结尾没有确认签名，以及 Metro / fixture 端口已释放。
+环境预检只说明检查项满足，不能代替真实录制。新机器第一次录制后要看：首帧、SignGuard 检查、风险卡片、Transaction security check 详情、结尾没有确认签名，以及 Metro / fixture 端口已释放。

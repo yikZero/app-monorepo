@@ -287,7 +287,7 @@ test('manual at is mutually exclusive with marker; live fixture omits x/y', () =
     ),
   );
   assert.equal(live.events[0].hasExplicitPoint, false);
-  assert.equal(live.events[0].marker, 'openDapp');
+  assert.equal(live.events[0].marker, 'requestSignature');
 });
 
 test('top disabled config skips event validation and overlay', () => {
