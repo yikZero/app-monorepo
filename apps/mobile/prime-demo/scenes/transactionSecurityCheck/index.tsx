@@ -27,10 +27,11 @@ function BrowserScreen({ navigation, route }: IScreenProps) {
   const { sceneKey, fixture } = getSceneParams<ITransactionSecurityDemoFixture>(
     route.params,
   );
+  const opensOnDapp = fixture.opening !== 'browser';
   const [isScreenVisible, setIsScreenVisible] = useState(false);
   const [isDappPrepared, setIsDappPrepared] = useState(false);
   const [isDappVisible, setIsDappVisible] = useState(false);
-  const [homepageVisible, setHomepageVisible] = useState(true);
+  const [homepageVisible, setHomepageVisible] = useState(!opensOnDapp);
   const homepageOpacity = useRef(new Animated.Value(1)).current;
   const openingDappRef = useRef(false);
 
@@ -40,14 +41,17 @@ function BrowserScreen({ navigation, route }: IScreenProps) {
     setIsScreenVisible(false);
     setIsDappPrepared(false);
     setIsDappVisible(false);
-    setHomepageVisible(true);
+    setHomepageVisible(!opensOnDapp);
     const unsubscribe = navigation.addListener('transitionEnd', (event) => {
       if (!event.data.closing) {
         setIsScreenVisible(true);
+        if (opensOnDapp) {
+          setIsDappVisible(true);
+        }
       }
     });
     return unsubscribe;
-  }, [homepageOpacity, navigation, sceneKey]);
+  }, [homepageOpacity, navigation, opensOnDapp, sceneKey]);
 
   const handleOpenDapp = useCallback(() => {
     if (openingDappRef.current || isDappVisible) {
@@ -69,11 +73,14 @@ function BrowserScreen({ navigation, route }: IScreenProps) {
   }, [homepageOpacity, isDappVisible]);
 
   const handleDappBack = useCallback(() => {
+    if (opensOnDapp) {
+      return;
+    }
     openingDappRef.current = false;
     homepageOpacity.setValue(1);
     setIsDappVisible(false);
     setHomepageVisible(true);
-  }, [homepageOpacity]);
+  }, [homepageOpacity, opensOnDapp]);
 
   return (
     <YStack flex={1} bg="$bgApp">
@@ -82,6 +89,7 @@ function BrowserScreen({ navigation, route }: IScreenProps) {
         fixture={fixture}
         sceneKey={sceneKey}
         isScreenVisible={isDappVisible}
+        autoRequest={fixture.opening === 'request'}
         onPrepared={() => {
           setIsDappPrepared(true);
         }}
@@ -152,8 +160,9 @@ function ConfirmScreen({ navigation, route }: IScreenProps) {
   );
 }
 
-// Browser home bookmark -> local Rewards dApp in a real WebView -> Permit2
+// (Browser home bookmark ->) local Rewards dApp in a real WebView -> Permit2
 // signature request -> product SecurityCheckCard with a fixed Prime result.
+// fixture.opening picks where the video starts (see types.ts).
 export const transactionSecurityCheckScene: IPrimeDemoScene<ITransactionSecurityDemoFixture> =
   {
     id: PRIME_DEMO_SCENE_TRANSACTION_SECURITY_CHECK,

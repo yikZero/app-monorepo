@@ -13,9 +13,28 @@ import {
 import {
   DEFAULT_TRANSACTION_SECURITY_SCAN_DELAY_MS,
   PRIME_DEMO_SCENE_TRANSACTION_SECURITY_CHECK,
+  TRANSACTION_SECURITY_DEMO_OPENINGS,
 } from './types';
 
-import type { ITransactionSecurityDemoFixture } from './types';
+import type {
+  ITransactionSecurityDemoFixture,
+  ITransactionSecurityDemoOpening,
+} from './types';
+
+function requireOpening(value: unknown): ITransactionSecurityDemoOpening {
+  if (value === undefined) {
+    return 'browser';
+  }
+  const opening = TRANSACTION_SECURITY_DEMO_OPENINGS.find(
+    (item) => item === value,
+  );
+  if (!opening) {
+    throw new PrimeDemoFixtureLoadError(
+      `Fixture opening must be one of ${TRANSACTION_SECURITY_DEMO_OPENINGS.join(', ')}`,
+    );
+  }
+  return opening;
+}
 
 function requireScanDelayMs(value: unknown): number {
   if (value === undefined) {
@@ -88,12 +107,16 @@ export function parseTransactionSecurityDemoFixture(
     accountLabel: requireFixtureString(record, 'accountLabel'),
     networkName: requireFixtureString(record, 'networkName'),
     scanDelayMs: requireScanDelayMs(record.scanDelayMs),
+    opening: requireOpening(record.opening),
     dapp: {
       name: requireFixtureString(dapp, 'name'),
       url: requireFixtureString(dapp, 'url'),
       ctaLabel: requireFixtureString(dapp, 'ctaLabel'),
       rewardAmount: optionalString(dapp.rewardAmount),
       rewardSymbol: optionalString(dapp.rewardSymbol),
+      eyebrow: optionalString(dapp.eyebrow),
+      hint: optionalString(dapp.hint),
+      finePrint: optionalString(dapp.finePrint),
     },
     request: {
       method: 'eth_signTypedData_v4',

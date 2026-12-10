@@ -66,6 +66,7 @@ development/prime-demo/
   dapp/index.html          Rewards 本地 dApp（fixture 服务提供）
   run.mjs, scripts/        录制编排、Detox 点击、fixture 服务
   compose.mjs, export.mjs  合成与导出（只依赖 Node + FFmpeg）
+  still.mjs                截图合成进 1920×1200 画面，录制前看设计用
 apps/mobile/prime-demo/    App 内演示壳：入口、Metro 配置、场景、stub（见 NEW_VIDEO.md）
 ```
 

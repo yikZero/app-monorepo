@@ -5,14 +5,7 @@ import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
-import {
-  Icon,
-  IconButton,
-  SizableText,
-  Spinner,
-  XStack,
-  YStack,
-} from '@onekeyhq/components';
+import { SizableText, Spinner, YStack } from '@onekeyhq/components';
 
 import {
   PRIME_DEMO_LOCAL_ORIGIN,
@@ -21,8 +14,10 @@ import {
 import { reportPrimeDemoMarker } from '../../core/reportMarker';
 import { PrimeDemoTestIDs } from '../../core/testIDs';
 
+import { DemoBrowserBottomBar, DemoBrowserHeader } from './BrowserChrome';
 import {
   TransactionSecurityDemoError,
+  getTransactionSecurityDemoAccountName,
   getTransactionSecurityDemoDappUrl,
   getTransactionSecurityDemoDisplayHost,
   isMatchingTransactionSecurityDemoRequest,
@@ -49,6 +44,11 @@ const ORIGIN_WHITELIST = [
   PRIME_DEMO_LOCAL_ORIGIN,
   `http://127.0.0.1:${PRIME_DEMO_LOCAL_PORT}`,
 ];
+// The request opening presses Claim itself, through the page's own handler,
+// so the request still goes through the fixture match below.
+const AUTO_REQUEST_DELAY_MS = 400;
+const PRESS_CLAIM_JS =
+  "document.getElementById('claim-button')&&document.getElementById('claim-button').click();true;";
 const RETRY_PREPARE_JS =
   'document.body&&document.body.offsetHeight;window.__primeDemoTryPrepare&&window.__primeDemoTryPrepare();true;';
 
@@ -69,6 +69,7 @@ export function TransactionSecurityDemoDapp({
   fixture,
   sceneKey,
   isScreenVisible,
+  autoRequest = false,
   onBack,
   onPrepared,
   onSignatureRequested,
@@ -76,6 +77,7 @@ export function TransactionSecurityDemoDapp({
   fixture: ITransactionSecurityDemoFixture;
   sceneKey: string;
   isScreenVisible: boolean;
+  autoRequest?: boolean;
   onBack: () => void;
   onPrepared: () => void;
   onSignatureRequested: () => void;
@@ -133,7 +135,16 @@ export function TransactionSecurityDemoDapp({
         fake: true,
       },
     });
-  }, [isPrepared, isScreenVisible, sceneKey]);
+    if (!autoRequest) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      webViewRef.current?.injectJavaScript(PRESS_CLAIM_JS);
+    }, AUTO_REQUEST_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [autoRequest, isPrepared, isScreenVisible, sceneKey]);
 
   useEffect(() => {
     if (!isScreenVisible || readyReportedRef.current) {
@@ -263,40 +274,18 @@ export function TransactionSecurityDemoDapp({
 
   return (
     <YStack flex={1} bg="$bgApp">
-      <XStack pt={insets.top} px="$5" alignItems="center" my="$1" gap="$2">
-        <IconButton
-          icon="MinimizeOutline"
-          variant="tertiary"
-          testID="prime-demo-dapp-back"
-          onPress={() => {
-            if (!isScreenVisible) {
-              return;
-            }
-            onBack();
-          }}
-        />
-        <XStack
-          alignItems="center"
-          flex={1}
-          px="$2"
-          py="$1.5"
-          bg="$bgStrong"
-          borderRadius="$3"
-          borderCurve="continuous"
-        >
-          <Icon name="GlobusOutline" color="$iconSubdued" size="$5" />
-          <SizableText
-            pl="$2"
-            pb="$1"
-            size="$bodyLg"
-            color="$textSubdued"
-            flex={1}
-            numberOfLines={1}
-          >
-            {displayHost}
-          </SizableText>
-        </XStack>
-      </XStack>
+      <DemoBrowserHeader
+        topInset={insets.top}
+        accountAddress={fixture.accountAddress}
+        accountName={getTransactionSecurityDemoAccountName(fixture)}
+        closeTestID="prime-demo-dapp-back"
+        onClose={() => {
+          if (!isScreenVisible) {
+            return;
+          }
+          onBack();
+        }}
+      />
       <View style={webViewStyle} collapsable={false}>
         <WebView
           ref={webViewRef}
@@ -326,6 +315,7 @@ export function TransactionSecurityDemoDapp({
           incognito
         />
       </View>
+      <DemoBrowserBottomBar bottomInset={insets.bottom} host={displayHost} />
       {!isPrepared && !errorMessage ? (
         <YStack
           position="absolute"

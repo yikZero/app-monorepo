@@ -17,83 +17,87 @@
         margin: 0;
         padding: 0;
         height: 100%;
-        background: #f4f5f7;
-        color: #1b1d21;
+        background: #ffffff;
+        color: #0b0d0e;
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        -webkit-font-smoothing: antialiased;
         overflow: hidden;
       }
       main {
         box-sizing: border-box;
-        padding: 16px 20px 0;
+        padding: 6px 24px 0;
         visibility: hidden;
-      }
-      .topbar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 16px;
       }
       .brand {
         display: flex;
         align-items: center;
         gap: 10px;
-        font-size: 18px;
-        font-weight: 650;
+        height: 32px;
+        font-size: 17px;
+        font-weight: 600;
+        letter-spacing: -0.2px;
       }
       .mark {
         width: 28px;
         height: 28px;
         border-radius: 8px;
         display: block;
-        object-fit: cover;
-        background: #073D2B;
       }
-      .wallet {
+      .hero {
+        margin-top: 32px;
+        text-align: center;
+      }
+      .eyebrow {
         font-size: 13px;
-        color: #6b7280;
-        font-variant-numeric: tabular-nums;
+        font-weight: 500;
+        color: #6b7075;
+        letter-spacing: 0.1px;
       }
-      .card {
-        background: #fff;
-        border-radius: 16px;
-        padding: 16px;
-        box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
-      }
-      .row {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        margin-bottom: 14px;
-      }
-      .row img {
-        width: 40px;
-        height: 40px;
-        border-radius: 20px;
+      .token {
+        display: block;
+        width: 60px;
+        height: 60px;
+        margin: 20px auto 16px;
+        border-radius: 30px;
       }
       .amount {
-        font-size: 22px;
-        font-weight: 650;
-        line-height: 1.2;
+        font-size: 44px;
+        font-weight: 600;
+        line-height: 1.1;
+        letter-spacing: -1px;
+        font-variant-numeric: tabular-nums;
       }
-      .hint {
-        margin-top: 2px;
-        font-size: 13px;
-        color: #6b7280;
+      .amount .symbol {
+        color: #9aa0a6;
+        font-weight: 500;
+      }
+      .sub {
+        margin-top: 8px;
+        font-size: 15px;
+        color: #6b7075;
       }
       button {
         display: block;
         width: 100%;
-        height: 48px;
+        height: 52px;
+        margin-top: 36px;
         border: 0;
-        border-radius: 14px;
-        background: #00b812;
+        border-radius: 16px;
+        background: #0b0d0e;
         color: #fff;
+        font-family: inherit;
         font-size: 17px;
         font-weight: 600;
         touch-action: manipulation;
       }
       button:disabled {
         opacity: 0.55;
+      }
+      .fine {
+        margin-top: 12px;
+        text-align: center;
+        font-size: 13px;
+        color: #8a9096;
       }
       .error {
         margin-top: 12px;
@@ -104,31 +108,29 @@
   </head>
   <body>
     <main>
-      <div class="topbar">
-        <div class="brand">
-          <img
-            id="brand-icon"
-            class="mark"
-            src="/assets/rewards.png"
-            alt=""
-            width="28"
-            height="28"
-            aria-hidden="true"
-          />
-          <div id="brand-name">Rewards</div>
-        </div>
-        <div class="wallet" id="wallet-label"></div>
+      <div class="brand">
+        <img
+          id="brand-icon"
+          class="mark"
+          src="/assets/rewards.png"
+          alt=""
+          width="28"
+          height="28"
+          aria-hidden="true"
+        />
+        <div id="brand-name">Rewards</div>
       </div>
-      <div class="card">
-        <div class="row">
-          <img id="token-icon" src="/assets/usdc.png" alt="" width="40" height="40" />
-          <div>
-            <div class="amount" id="reward-label">USDC</div>
-            <div class="hint">Available to claim</div>
-          </div>
+      <div class="hero">
+        <div class="eyebrow" id="eyebrow">Season 3 rewards</div>
+        <img id="token-icon" class="token" src="/assets/usdc.png" alt="" width="60" height="60" />
+        <div class="amount">
+          <span id="reward-amount">125</span>
+          <span class="symbol" id="reward-symbol">USDC</span>
         </div>
-        <button id="claim-button" type="button" disabled>Claim</button>
+        <div class="sub" id="reward-hint">Ready to claim on Ethereum</div>
       </div>
+      <button id="claim-button" type="button" disabled>Claim</button>
+      <div class="fine" id="fine-print">Signature only · No gas fee</div>
       <p id="error" class="error" hidden></p>
     </main>
     <script>
@@ -152,13 +154,6 @@
             return;
           }
           window.ReactNativeWebView.postMessage(JSON.stringify(payload));
-        }
-
-        function shortenAddress(address) {
-          if (!address || address.length < 12) {
-            return address || '';
-          }
-          return address.slice(0, 6) + '...' + address.slice(-4);
         }
 
         window.ethereum = {
@@ -263,12 +258,17 @@
             var rewardSymbol = dapp.rewardSymbol || 'USDC';
             document.getElementById('brand-name').textContent = dapp.name;
             document.title = dapp.name;
-            document.getElementById('wallet-label').textContent = shortenAddress(
-              fixture.accountAddress,
-            );
-            document.getElementById('reward-label').textContent = rewardAmount
-              ? rewardAmount + ' ' + rewardSymbol
-              : rewardSymbol;
+            document.getElementById('reward-amount').textContent = rewardAmount;
+            document.getElementById('reward-symbol').textContent = rewardSymbol;
+            if (dapp.eyebrow) {
+              document.getElementById('eyebrow').textContent = dapp.eyebrow;
+            }
+            if (dapp.hint) {
+              document.getElementById('reward-hint').textContent = dapp.hint;
+            }
+            if (dapp.finePrint) {
+              document.getElementById('fine-print').textContent = dapp.finePrint;
+            }
             button.textContent = dapp.ctaLabel || 'Claim';
             button.disabled = false;
             document.querySelector('main').style.visibility = 'visible';

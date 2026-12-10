@@ -75,7 +75,7 @@ test('local dApp HTML posts the fixture request through the native bridge', () =
   assert.match(html, /ReactNativeWebView\.postMessage/);
   assert.match(html, /window\.ethereum/);
   assert.match(html, /id="claim-button"/);
-  assert.match(html, /id="reward-label"/);
+  assert.match(html, /id="reward-amount"/);
   assert.doesNotMatch(html, /uniswap/i);
   assert.doesNotMatch(html, /Rewards Demo/);
   assert.doesNotMatch(html, /https:\/\//);

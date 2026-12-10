@@ -4,7 +4,19 @@
 
 ## 演示内容
 
-OneKey Browser 首页书签打开 Rewards → 领取 USDC → 收到 Permit2 签名请求 → 等待检查 → 查看高风险 spender 详情 → 查看三项检查结果。风险确认复选框保留未勾选，默认流程不点击。
+（OneKey Browser 首页书签打开 Rewards →）领取 USDC → 收到 Permit2 签名请求 → 等待检查 → 查看高风险 spender 详情 → 查看三项检查结果。风险确认复选框保留未勾选，默认流程不点击。
+
+开场由 `fixture.json` 的 `opening` 决定：
+
+| `opening` | 首帧 | 怎么进入签名 |
+| --- | --- | --- |
+| `browser`（缺省，9 月版本） | Browser 首页书签 | 点书签 → dApp → 点 Claim |
+| `dapp` | dApp 页面 | 点 Claim |
+| `request` | dApp 页面 | 0.4 秒后页面自己按下 Claim（同一条请求路径，没有点击提示） |
+
+换开场要同时改 `feature.json`：`browser` 的就绪 marker 是 `browserReady`；`dapp` / `request` 用 `dappVisible`，并删掉 `openDapp` 步骤（`request` 还要删掉 `requestSignature` 步骤，改为等 `securityResultReady`）。
+
+dApp 页面（`dapp/index.html`）是白底单屏：品牌标记、奖励金额、一个主按钮和一行小字，内容都在机框可见区（屏幕上方约 497pt）内。浏览器外壳（`BrowserChrome.tsx`）是 x 上 iPhone 内置浏览器的静态复刻：左上关闭、右上账户胶囊、底部地址栏，用的是同一个 `BrowserChromeCapsule`；真实组件要读后台的标签页和连接账户，演示里不跑后台。
 
 页面上的奖励、地址和风险结果均为本地固定演示数据。dApp 确实在 WebView 中发起请求，检查结果通过 fixture 注入；这条视频不证明线上检测服务能检出该站点。默认流程不执行最终 Confirm，不创建钱包，也不生成签名或广播交易。
 

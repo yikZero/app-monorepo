@@ -3,6 +3,18 @@ import type { ITransactionSecurityCheckResultRaw } from '@onekeyhq/shared/types/
 export const PRIME_DEMO_SCENE_TRANSACTION_SECURITY_CHECK =
   'transaction-security-check';
 
+// How the video opens:
+// - browser: browser home bookmark -> dApp -> Claim (2026-09 cut)
+// - dapp: straight on the dApp page -> Claim
+// - request: on the dApp page, the signature request presents by itself
+export const TRANSACTION_SECURITY_DEMO_OPENINGS = [
+  'browser',
+  'dapp',
+  'request',
+] as const;
+export type ITransactionSecurityDemoOpening =
+  (typeof TRANSACTION_SECURITY_DEMO_OPENINGS)[number];
+
 export type ITransactionSecurityDemoDapp = {
   name: string;
   // "/dapp" (resolved against the fixture server) or an absolute localhost URL.
@@ -10,6 +22,9 @@ export type ITransactionSecurityDemoDapp = {
   ctaLabel: string;
   rewardAmount?: string;
   rewardSymbol?: string;
+  eyebrow?: string;
+  hint?: string;
+  finePrint?: string;
 };
 
 export type ITransactionSecurityDemoRequest = {
@@ -32,6 +47,7 @@ export type ITransactionSecurityDemoFixture = {
   accountLabel: string;
   networkName: string;
   scanDelayMs: number;
+  opening: ITransactionSecurityDemoOpening;
   dapp: ITransactionSecurityDemoDapp;
   request: ITransactionSecurityDemoRequest;
   securityResponse: ITransactionSecurityCheckResultRaw;

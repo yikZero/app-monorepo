@@ -191,6 +191,15 @@ export function getTransactionSecurityDemoDisplayHost(
   return origin.replace(/^https:\/\//i, '');
 }
 
+// The browser header chip shows the account name only ("Account #1"), not
+// the wallet prefix the confirm page badge carries.
+export function getTransactionSecurityDemoAccountName(
+  fixture: ITransactionSecurityDemoFixture,
+) {
+  const parts = fixture.accountLabel.split('/');
+  return parts[parts.length - 1].trim();
+}
+
 export function stringifyTypedData(value: unknown): string {
   const parsed =
     typeof value === 'string' ? (JSON.parse(value) as unknown) : value;

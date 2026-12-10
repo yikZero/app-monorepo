@@ -13,6 +13,7 @@ import {
   buildTransactionSecurityDemoUnsignedMessage,
   buildTransactionSecurityDemoUrlSecurityInfo,
   formatUsdcPermitAmount,
+  getTransactionSecurityDemoAccountName,
   getTransactionSecurityDemoApproval,
   getTransactionSecurityDemoDappUrl,
   getTransactionSecurityDemoDisplayOrigin,
@@ -65,6 +66,27 @@ describe('transaction security demo fixture and model', () => {
         withDisplayOrigin(fixture, 'http://localhost:4737/dapp'),
       ),
     ).toBe('http://localhost:4737/dapp');
+  });
+
+  it('reads the opening, defaulting to the browser home', () => {
+    const raw = JSON.parse(fs.readFileSync(fixturePath, 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    const { opening: _opening, ...withoutOpening } = raw;
+    expect(parseTransactionSecurityDemoFixture(withoutOpening).opening).toBe(
+      'browser',
+    );
+    expect(
+      parseTransactionSecurityDemoFixture({ ...raw, opening: 'request' })
+        .opening,
+    ).toBe('request');
+    expect(() =>
+      parseTransactionSecurityDemoFixture({ ...raw, opening: 'home' }),
+    ).toThrow('Fixture opening must be one of browser, dapp, request');
+    expect(getTransactionSecurityDemoAccountName(loadCanonicalFixture())).toBe(
+      'Account #1',
+    );
   });
 
   it('accepts a local WebView request and rejects a remote source', () => {

@@ -4,7 +4,8 @@ import { PRIME_DEMO_LOCAL_ORIGIN } from './demoFetch';
 // Keep HTTP Image URIs so the demo does not depend on Metro asset query URLs.
 // A pink "U" on older native builds is RCTUnimplementedViewComponentView, not
 // an image-cache mixup of these files.
-const ASSET_QUERY = 'v=fixture-server';
+// Bump when an asset file changes: the native image cache keys on the URL.
+const ASSET_QUERY = 'v=2026-12';
 
 export const PRIME_DEMO_ASSET_URIS = {
   usdt: `${PRIME_DEMO_LOCAL_ORIGIN}/assets/usdt.png?${ASSET_QUERY}`,

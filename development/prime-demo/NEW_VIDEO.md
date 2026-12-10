@@ -98,6 +98,17 @@ node development/prime-demo/demo.mjs export <认可的 demo.mp4> --crf 23    # �
 - `overlaps previous move`：两段镜头时间重叠。加长中间步骤的 `holdMs`（重录）或缩短 `duration` / 提前量（只需 render）。
 - 页面红屏：多半是缺 stub 或模块引用了后台；按第 1 步第 6 条处理。
 
+## 3.5 录制前看静态图
+
+改开场、页面或数据时，先截图确认再录。手动起服务和启动 App 的命令见 `LOW_LEVEL.md`，`xcrun simctl io <udid> screenshot shot.png` 截原生分辨率，再合成进 1920×1200 画面：
+
+```sh
+node development/prime-demo/still.mjs --input shot.png --output still.png          # 镜头在顶部
+node development/prime-demo/still.mjs --input shot.png --output still.png --y 230  # 同 camera.json 的下移
+```
+
+走的是同一个 compose 流程（渐变、机框、镜头裁切），和成片里同一时刻的画面一致，只是没有点击提示。
+
 ## 4. 验收与交付
 
 - 看 contact sheet 或逐段抽帧：首帧完整、每一步点到了、等待的内容出现了、结尾停在想要的画面。
