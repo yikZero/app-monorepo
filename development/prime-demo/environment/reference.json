@@ -1,0 +1,50 @@
+{
+  "recordedAt": "2026-12-10",
+  "purpose": "Known working local reference, not minimum supported versions",
+  "gitBase": "OneKeyHQ/app-monorepo x @ 6b1f45f7c0",
+  "platform": "darwin",
+  "architecture": "arm64",
+  "macOS": "27.2.1",
+  "xcode": {
+    "version": "27.2",
+    "build": "27B52"
+  },
+  "simulator": {
+    "name": "OneKey Prime Demo 393x852",
+    "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-27-2",
+    "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro",
+    "logicalWidth": 393,
+    "logicalHeight": 852,
+    "rawVideo": "1178x2556 H.264 VFR (simctl recordVideo)",
+    "appearance": "light",
+    "reduceMotion": false,
+    "statusBar": "09:41, wifi 3 bars, cellular 4 bars, battery 100%"
+  },
+  "node": "26.13.1",
+  "yarn": "4.18.1",
+  "ruby": "4.0.10",
+  "cocoapods": "1.17.0",
+  "reactNative": "0.88.0",
+  "expo": "58.0.14",
+  "detox": "20.46.3",
+  "nitroModules": "0.37.0",
+  "ffmpeg": "9.0.2",
+  "x264": "core 165 r3222",
+  "applesimutils": "0.9.12",
+  "podfileLock": "apps/mobile/ios/Podfile.lock of the checkout (no pinned copy); build.json next to the .app records its sha256",
+  "app": {
+    "architecture": "arm64",
+    "sdk": "iphonesimulator27.2",
+    "minimumOSVersion": "16.4",
+    "configuration": "Debug, plain (no ONEKEY_DEV_SHELL, no embedded dev vendor)"
+  },
+  "buildEnvironment": {
+    "SENTRY_DISABLE_AUTO_UPLOAD": "true",
+    "ENABLE_NATIVE_BACKGROUND_THREAD": "false",
+    "ONEKEY_DEV_VENDOR": "false"
+  },
+  "runtime": {
+    "metro": "yarn react-native start --config prime-demo/metro.config.js (cwd apps/mobile)",
+    "launchArgs": ["-RCT_jsLocation localhost:<metro port>", "-primeDemoFixtureOrigin http://localhost:<fixture port>"]
+  }
+}

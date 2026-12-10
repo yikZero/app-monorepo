@@ -1702,3 +1702,8 @@ panva
 subchannels
 undeposited
 multicall
+# Prime demo-video toolkit (development/prime-demo)
+ffprobe
+simctl
+xcworkspace
+signguard

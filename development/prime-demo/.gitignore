@@ -1,0 +1,4 @@
+# Capture takes, composed media, posters, and wrapper startup logs.
+output/
+# Simulator build (build-ios) when PRIME_DEMO_HOME is this directory.
+native/

@@ -1,0 +1,130 @@
+import type { ITransactionSecurityCheckResultRaw } from '@onekeyhq/shared/types/transactionSecurity';
+
+import {
+  PrimeDemoFixtureLoadError,
+  requireFixtureObject,
+  requireFixtureString,
+} from '../../core/fixture';
+
+import {
+  getTransactionSecurityDemoRequestParams,
+  parsePermitSingleTypedData,
+} from './model';
+import {
+  DEFAULT_TRANSACTION_SECURITY_SCAN_DELAY_MS,
+  PRIME_DEMO_SCENE_TRANSACTION_SECURITY_CHECK,
+} from './types';
+
+import type { ITransactionSecurityDemoFixture } from './types';
+
+function requireScanDelayMs(value: unknown): number {
+  if (value === undefined) {
+    return DEFAULT_TRANSACTION_SECURITY_SCAN_DELAY_MS;
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    throw new PrimeDemoFixtureLoadError(
+      'Fixture scanDelayMs must be a finite number >= 0',
+    );
+  }
+  if (value > 30_000) {
+    throw new PrimeDemoFixtureLoadError('Fixture scanDelayMs must be <= 30000');
+  }
+  return value;
+}
+
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value : undefined;
+}
+
+export function parseTransactionSecurityDemoFixture(
+  record: Record<string, unknown>,
+): ITransactionSecurityDemoFixture {
+  if (record.scene !== PRIME_DEMO_SCENE_TRANSACTION_SECURITY_CHECK) {
+    throw new PrimeDemoFixtureLoadError(
+      `Fixture scene must be "${PRIME_DEMO_SCENE_TRANSACTION_SECURITY_CHECK}"`,
+    );
+  }
+  const dapp = requireFixtureObject(record.dapp, 'dapp');
+  const request = requireFixtureObject(record.request, 'request');
+  const securityResponse = requireFixtureObject(
+    record.securityResponse,
+    'securityResponse',
+  );
+  const detail = requireFixtureObject(
+    securityResponse.detail,
+    'securityResponse.detail',
+  );
+  if (detail.code !== 'malicious_approval') {
+    throw new PrimeDemoFixtureLoadError(
+      'Fixture securityResponse.detail.code must be "malicious_approval"',
+    );
+  }
+  if (!Array.isArray(detail.features) || detail.features.length < 3) {
+    throw new PrimeDemoFixtureLoadError(
+      'Fixture securityResponse.detail.features must include at least 3 rows',
+    );
+  }
+  if (detail.features.length > 8) {
+    throw new PrimeDemoFixtureLoadError(
+      'Fixture securityResponse.detail.features exceeds bound of 8',
+    );
+  }
+  if (request.method !== 'eth_signTypedData_v4') {
+    throw new PrimeDemoFixtureLoadError(
+      'Fixture request.method must be eth_signTypedData_v4',
+    );
+  }
+  if (!Array.isArray(request.params) || request.params.length !== 2) {
+    throw new PrimeDemoFixtureLoadError(
+      'Fixture request.params must be [accountAddress, typedData]',
+    );
+  }
+  const metadata = requireFixtureObject(record.metadata, 'metadata');
+  const fixture: ITransactionSecurityDemoFixture = {
+    scene: PRIME_DEMO_SCENE_TRANSACTION_SECURITY_CHECK,
+    title: requireFixtureString(record, 'title'),
+    origin: requireFixtureString(record, 'origin'),
+    accountAddress: requireFixtureString(record, 'accountAddress'),
+    accountLabel: requireFixtureString(record, 'accountLabel'),
+    networkName: requireFixtureString(record, 'networkName'),
+    scanDelayMs: requireScanDelayMs(record.scanDelayMs),
+    dapp: {
+      name: requireFixtureString(dapp, 'name'),
+      url: requireFixtureString(dapp, 'url'),
+      ctaLabel: requireFixtureString(dapp, 'ctaLabel'),
+      rewardAmount: optionalString(dapp.rewardAmount),
+      rewardSymbol: optionalString(dapp.rewardSymbol),
+    },
+    request: {
+      method: 'eth_signTypedData_v4',
+      params:
+        request.params as ITransactionSecurityDemoFixture['request']['params'],
+    },
+    securityResponse: securityResponse as ITransactionSecurityCheckResultRaw,
+    metadata: {
+      provenance: requireFixtureString(metadata, 'provenance'),
+      docsUrl: requireFixtureString(metadata, 'docsUrl'),
+      liveBackend:
+        typeof metadata.liveBackend === 'boolean'
+          ? metadata.liveBackend
+          : undefined,
+      notes: optionalString(metadata.notes),
+    },
+  };
+  try {
+    const [account] = getTransactionSecurityDemoRequestParams(fixture.request);
+    parsePermitSingleTypedData(fixture.request.params[1]);
+    if (account.toLowerCase() !== fixture.accountAddress.toLowerCase()) {
+      throw new PrimeDemoFixtureLoadError(
+        'Fixture request account must match accountAddress',
+      );
+    }
+  } catch (error) {
+    if (error instanceof PrimeDemoFixtureLoadError) {
+      throw error;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    throw new PrimeDemoFixtureLoadError(`Fixture request invalid: ${message}`);
+  }
+  return fixture;
+}
