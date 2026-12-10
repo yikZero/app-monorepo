@@ -1,43 +1,38 @@
 {
   "schemaVersion": 1,
   "id": "transaction-security-check",
-  "title": "Prime Transaction Security Check",
+  "title": "Prime Transaction Security Check (top view, fixed camera)",
   "scene": "transaction-security-check",
   "fixture": "fixture.json",
   "camera": "camera.json",
   "taps": "taps.json",
   "layout": "../../presets/prime-393x852.json",
   "capture": {
+    "viewport": "top",
     "readyMarker": "dappVisible",
     "requiredMarkers": [],
-    "waitAfterReadyMs": 650,
+    "waitAfterReadyMs": 1200,
     "startMarker": "dappVisible",
-    "endMarker": "closeRiskDetails",
+    "endMarker": "showRiskDetails",
     "startOffsetSeconds": 0,
-    "endCushionSeconds": 2.0,
+    "endCushionSeconds": 3.0,
     "steps": [
       {
         "id": "requestSignature",
         "testID": "prime-demo-dapp-webview",
         "pointMarker": "dappReady",
         "waitForMarker": "securityResultReady",
-        "holdMs": 2800
+        "holdMs": 3500
       },
       {
         "id": "showRiskDetails",
         "testID": "sign-guard-line-tx-security-known_malicious_interaction",
         "waitForTestID": "sign-guard-prime-details",
-        "holdMs": 3800
-      },
-      {
-        "id": "closeRiskDetails",
-        "testID": "nav-header-back",
-        "waitForGoneTestID": "sign-guard-prime-details",
         "holdMs": 200
       }
     ]
   },
   "compose": {
-    "holdSeconds": 2.0
+    "holdSeconds": 1.5
   }
 }

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "extends": "../transaction-security-check/feature.json",
+  "id": "transaction-security-check-full",
+  "title": "Prime Transaction Security Check (full-height layout, camera follows)",
+  "camera": "camera.json",
+  "capture": {
+    "viewport": "full"
+  }
+}

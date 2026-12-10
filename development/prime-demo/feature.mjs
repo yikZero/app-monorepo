@@ -148,7 +148,7 @@ export function listFeatureIds(featuresDir = FEATURES_DIR) {
 export function listFeatures(featuresDir = FEATURES_DIR) {
   return listFeatureIds(featuresDir).map((id) => {
     const featurePath = path.join(featuresDir, id, 'feature.json');
-    const raw = readJsonFile(featurePath, featurePath);
+    const raw = readFeatureRaw(featurePath);
     return {
       id,
       jsonId: typeof raw.id === 'string' ? raw.id : null,
@@ -159,6 +159,65 @@ export function listFeatures(featuresDir = FEATURES_DIR) {
   });
 }
 
+const FEATURE_PATH_KEYS = ['fixture', 'camera', 'taps', 'layout'];
+
+function mergeBlock(base, own) {
+  if (own === undefined) return base;
+  if (
+    base &&
+    typeof base === 'object' &&
+    !Array.isArray(base) &&
+    own &&
+    typeof own === 'object' &&
+    !Array.isArray(own)
+  ) {
+    return { ...base, ...own };
+  }
+  return own;
+}
+
+// Reads feature.json and the chain it `extends`. A variant lists only what
+// differs (say camera, layout or capture.viewport); `capture` and `compose`
+// merge key by key, everything else replaces. File paths come back absolute,
+// each resolved against the feature.json that named it.
+export function readFeatureRaw(featurePath, chain = []) {
+  const resolvedPath = path.resolve(featurePath);
+  if (chain.includes(resolvedPath)) {
+    throw configError(
+      `feature.extends cycle: ${[...chain, resolvedPath].join(' -> ')}`,
+    );
+  }
+  const raw = readJsonFile(resolvedPath, resolvedPath);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw configError('feature.json must be an object');
+  }
+  const dir = path.dirname(resolvedPath);
+  const own = { ...raw };
+  delete own.extends;
+  for (const key of FEATURE_PATH_KEYS) {
+    if (typeof own[key] === 'string' && own[key]) {
+      own[key] = path.resolve(dir, own[key]);
+    }
+  }
+  if (raw.extends === undefined) {
+    return own;
+  }
+  const basePath = path.resolve(
+    dir,
+    requireString(raw.extends, 'feature.extends'),
+  );
+  if (!fs.existsSync(basePath)) {
+    throw configError(`feature.extends not found: ${basePath}`);
+  }
+  const base = readFeatureRaw(basePath, [...chain, resolvedPath]);
+  return {
+    ...base,
+    ...own,
+    capture: mergeBlock(base.capture, own.capture),
+    compose: mergeBlock(base.compose, own.compose),
+  };
+}
+
 function resolveRel(featureDir, rel, label) {
   const value = requireString(rel, label);
   const resolved = path.resolve(featureDir, value);
@@ -167,6 +226,7 @@ function resolveRel(featureDir, rel, label) {
 
 function canonicalCapture(timing) {
   return {
+    viewport: timing.viewport,
     interaction: timing.interaction,
     readyMarker: timing.readyMarker,
     requiredMarkers: timing.requiredMarkers,
@@ -219,10 +279,7 @@ export function loadFeature(featureId, { featuresDir = FEATURES_DIR } = {}) {
   if (!fs.existsSync(featurePath)) {
     throw configError(`feature.json not found: ${featurePath}`);
   }
-  const raw = readJsonFile(featurePath, featurePath);
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw configError('feature.json must be an object');
-  }
+  const raw = readFeatureRaw(featurePath);
   if (raw.schemaVersion !== FEATURE_SCHEMA_VERSION) {
     throw configError(
       `feature.schemaVersion must be ${FEATURE_SCHEMA_VERSION}, got ${JSON.stringify(
@@ -477,6 +534,7 @@ export function formatCheckReport({ feature, layout }) {
     `  taps     ${feature.paths.taps}`,
     `  layout   ${feature.paths.layout}`,
     'capture:',
+    `  viewport ${feature.capture.viewport}`,
     `  interaction ${feature.capture.interaction || 'none'}`,
     `  readyMarker ${feature.capture.readyMarker}`,
     `  requiredMarkers ${JSON.stringify(feature.capture.requiredMarkers)}`,
@@ -703,7 +761,21 @@ export function writeSnapshotDir(
   { kind, feature, takeRecord = null, compose = null, overrides = null },
 ) {
   fs.mkdirSync(destDir, { recursive: true });
-  copyFile(feature.paths.featureJson, path.join(destDir, 'feature.json'));
+  // The resolved feature (extends applied), pointing at the copies below.
+  fs.writeFileSync(
+    path.join(destDir, 'feature.json'),
+    `${JSON.stringify(
+      {
+        ...feature.raw,
+        fixture: 'fixture.json',
+        camera: 'camera.json',
+        taps: 'taps.json',
+        layout: 'layout.json',
+      },
+      null,
+      2,
+    )}\n`,
+  );
   copyFile(feature.paths.fixture, path.join(destDir, 'fixture.json'));
   copyFile(feature.paths.camera, path.join(destDir, 'camera.json'));
   copyFile(feature.paths.taps, path.join(destDir, 'taps.json'));

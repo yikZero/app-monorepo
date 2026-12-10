@@ -1,0 +1,13 @@
+{
+  "offsetUnits": "designPx",
+  "initialY": 0,
+  "moves": [
+    {
+      "marker": "requestSignature",
+      "arriveAfter": 1.4,
+      "duration": 1.0,
+      "y": 246,
+      "easing": "smootherstep"
+    }
+  ]
+}

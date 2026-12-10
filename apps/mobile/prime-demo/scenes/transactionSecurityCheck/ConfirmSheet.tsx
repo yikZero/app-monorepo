@@ -41,14 +41,17 @@ import {
 import { TRANSACTION_SECURITY_DEMO_ACCOUNT_ID } from './types';
 
 import type { ITransactionSecurityDemoFixture } from './types';
+import type { NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import type { LayoutChangeEvent } from 'react-native';
 
 // The iPhone confirm sheet (kit/src/routes/router.ts, ERootRoutes.ConfirmSheet)
-// is a native form sheet, which UIKit always lays over the whole screen. The
-// demo draws the same iOS 26 floating sheet itself, over the dApp and inside
-// the demo viewport, around the same ConfirmSheetHeightProvider, modal
-// navigator and real MessageConfirm page; the sheet's height is still the
-// page's own.
+// is a native form sheet, which UIKit always lays over the whole screen.
+// - viewport `full`: the demo opens the same native form sheet
+//   (CONFIRM_SHEET_SCREEN_OPTIONS + TransactionSecurityDemoConfirmScreen).
+// - viewport `top`: the demo draws the iOS 26 floating sheet itself, over the
+//   dApp and inside the demo viewport (TransactionSecurityDemoConfirmSheet).
+// Both hold the same ConfirmSheetHeightProvider, modal navigator and real
+// MessageConfirm page; the sheet's height is the page's own.
 type IConfirmParams =
   IModalSignatureConfirmParamList[EModalSignatureConfirmRoutes.MessageConfirm];
 
@@ -123,6 +126,34 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(60, 60, 67, 0.3)',
   },
 });
+
+function ConfirmSheetPage({ params }: { params: IConfirmParams }) {
+  return (
+    <ConfirmParamsContext.Provider value={params}>
+      <ConfirmSheetHeightProvider>
+        <RootModalNavigator config={SHEET_CONFIG} pageType={EPageType.modal} />
+      </ConfirmSheetHeightProvider>
+    </ConfirmParamsContext.Provider>
+  );
+}
+
+// Same options as the app's ERootRoutes.ConfirmSheet on iOS.
+export const CONFIRM_SHEET_SCREEN_OPTIONS: NativeStackNavigationOptions = {
+  headerShown: false,
+  animation: 'slide_from_bottom',
+  presentation: 'formSheet',
+  sheetAllowedDetents: 'fitToContents',
+  sheetGrabberVisible: true,
+  sheetExpandsWhenScrolledToEdge: false,
+};
+
+export function TransactionSecurityDemoConfirmScreen({
+  params,
+}: {
+  params: IConfirmParams;
+}) {
+  return <ConfirmSheetPage params={params} />;
+}
 
 export function TransactionSecurityDemoConfirmSheet({
   params,
@@ -216,14 +247,7 @@ export function TransactionSecurityDemoConfirmSheet({
           <View style={styles.sheetContent} onLayout={onContentLayout}>
             {/* Inside the sheet the page has no status bar above it. */}
             <SafeAreaInsetsContext.Provider value={sheetInsets}>
-              <ConfirmParamsContext.Provider value={params}>
-                <ConfirmSheetHeightProvider>
-                  <RootModalNavigator
-                    config={SHEET_CONFIG}
-                    pageType={EPageType.modal}
-                  />
-                </ConfirmSheetHeightProvider>
-              </ConfirmParamsContext.Provider>
+              <ConfirmSheetPage params={params} />
             </SafeAreaInsetsContext.Provider>
           </View>
           <View pointerEvents="none" style={styles.grabber} />

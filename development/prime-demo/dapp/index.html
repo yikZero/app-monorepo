@@ -187,8 +187,25 @@
           };
         }
 
+        var painted = false;
+        var paintScheduled = false;
+
         function tryPrepare() {
           if (!fixture || !assetsReady || !isMeaningfulLayout()) {
+            return;
+          }
+          // Layout is ready before WebKit has drawn it; the host starts the
+          // video on this message, so wait until a frame with the page is out.
+          if (!painted) {
+            if (!paintScheduled) {
+              paintScheduled = true;
+              requestAnimationFrame(function () {
+                requestAnimationFrame(function () {
+                  painted = true;
+                  tryPrepare();
+                });
+              });
+            }
             return;
           }
           var localPoint = measureButton();

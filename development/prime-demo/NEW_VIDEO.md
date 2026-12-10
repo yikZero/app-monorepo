@@ -60,8 +60,9 @@ cp -R development/prime-demo/features/transaction-security-check development/pri
 
 | 文件 | 改什么 |
 | --- | --- |
-| `feature.json` | `id`（= 目录名）、`title`、`scene`；`capture.readyMarker` / `startMarker` / `endMarker`；`capture.steps`（见下）；`compose.holdSeconds` |
+| `feature.json` | `id`（= 目录名）、`title`、`scene`；`capture.readyMarker` / `startMarker` / `endMarker`；`capture.steps`（见下）；`compose.holdSeconds`。同一流程的另一个版本新建目录，写 `"extends": "../<原 feature>/feature.json"` 加不同的字段（`capture`、`compose` 按键合并，其余整项替换，路径相对写它的那个文件） |
 | `fixture.json` | 新场景的固定数据，顶层 `scene` 与场景 id 相同 |
+| `capture.viewport` | `top`：演示在 393×517 视口里排版，镜头可以不动；`full`（缺省）：真实 393×852 布局。场景要自己处理两种布局（参考 transactionSecurityCheck 的 `isPrimeDemoTopViewport`） |
 | `camera.json` | 默认固定 `{ "keyframes": [{ "at": 0, "y": 0 }] }`：演示在 393×517 的视口里排版（`core/viewport.ts`），内容都在可见区，不用移动镜头。确实要移动时，每个 move 绑定一个步骤 id 或 marker，曲线用 `smootherstep`、1.0s |
 | `taps.json` | 每个点击步骤一条事件，`marker` 写步骤 id；样式块原样保留（半径 14、0.46、涟漪 `#A8B3AE` 0.28、0.85s） |
 | `layout` | 保持 `../../presets/prime-393x852.json`，不要复制改 preset |

@@ -22,13 +22,6 @@
       "marker": "showRiskDetails",
       "offset": 0,
       "duration": 0.85
-    },
-    {
-      "id": "closeRiskDetails",
-      "enabled": true,
-      "marker": "closeRiskDetails",
-      "offset": 0,
-      "duration": 0.85
     }
   ]
 }

@@ -184,7 +184,8 @@ test('bundled transaction-security-check feature files and capture wiring', () =
   assert.equal(feature.capture.readyMarker, 'dappVisible');
   assert.deepEqual(feature.capture.requiredMarkers, []);
   assert.equal(feature.capture.startMarker, 'dappVisible');
-  assert.equal(feature.capture.endMarker, 'closeRiskDetails');
+  assert.equal(feature.capture.viewport, 'top');
+  assert.equal(feature.capture.endMarker, 'showRiskDetails');
   assertFiniteNonNegative(feature.capture.waitAfterReadyMs, 'waitAfterReadyMs');
   assertFiniteNonNegative(
     feature.capture.startOffsetSeconds,
@@ -202,9 +203,10 @@ test('bundled transaction-security-check feature files and capture wiring', () =
     fs.readFileSync(path.join(dir, 'camera.json'), 'utf8'),
   );
   assert.deepEqual(camera.keyframes, [{ at: 0, y: 0 }]);
-  assert.equal(feature.capture.steps.length, 3);
+  // The video ends on the details page: one hold, no way back.
+  assert.equal(feature.capture.steps.length, 2);
   const stepIds = feature.capture.steps.map((step) => step.id);
-  assert.equal(stepIds.at(-1), 'closeRiskDetails');
+  assert.equal(stepIds.at(-1), 'showRiskDetails');
   assert.ok(!stepIds.includes('confirm'));
   for (const step of feature.capture.steps) {
     assertFiniteNonNegative(step.holdMs, `${step.id} holdMs`);
@@ -214,6 +216,77 @@ test('bundled transaction-security-check feature files and capture wiring', () =
     taps.events.map((event) => event.marker),
     stepIds,
   );
+});
+
+test('transaction-security-check-full shares the base feature and only changes viewport and camera', () => {
+  const base = loadFeature('transaction-security-check');
+  const full = loadFeature('transaction-security-check-full');
+  assert.equal(full.id, 'transaction-security-check-full');
+  assert.equal(full.scene, base.scene);
+  assert.equal(base.capture.viewport, 'top');
+  assert.equal(full.capture.viewport, 'full');
+  assert.deepEqual({ ...full.capture, viewport: 'top' }, { ...base.capture });
+  assert.deepEqual(full.compose, base.compose);
+  for (const key of ['fixture', 'taps', 'layout']) {
+    assert.equal(full.paths[key], base.paths[key], key);
+  }
+  assert.notEqual(full.paths.camera, base.paths.camera);
+  const camera = JSON.parse(fs.readFileSync(full.paths.camera, 'utf8'));
+  assert.deepEqual(
+    camera.moves.map(({ marker, y, duration, easing }) => ({
+      marker,
+      y,
+      duration,
+      easing,
+    })),
+    [
+      {
+        marker: 'requestSignature',
+        y: 246,
+        duration: 1,
+        easing: 'smootherstep',
+      },
+    ],
+  );
+});
+
+test('feature extends: merges capture keys, resolves paths per file, rejects cycles', () => {
+  const featuresDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prime-features-'));
+  seedFeature(featuresDir, 'signguard-permit2');
+  const variantDir = path.join(featuresDir, 'variant');
+  fs.mkdirSync(variantDir);
+  writeJson(path.join(variantDir, 'camera.json'), {
+    offsetUnits: 'designPx',
+    keyframes: [{ at: 0, y: 0 }],
+  });
+  writeJson(path.join(variantDir, 'feature.json'), {
+    schemaVersion: 1,
+    extends: '../signguard-permit2/feature.json',
+    id: 'variant',
+    camera: 'camera.json',
+    capture: { viewport: 'top' },
+  });
+  const base = loadFeature('signguard-permit2', { featuresDir });
+  const variant = loadFeature('variant', { featuresDir });
+  assert.equal(variant.capture.viewport, 'top');
+  assert.equal(base.capture.viewport, 'full');
+  assert.equal(variant.capture.readyMarker, base.capture.readyMarker);
+  assert.equal(variant.paths.fixture, base.paths.fixture);
+  assert.equal(variant.paths.camera, path.join(variantDir, 'camera.json'));
+  const snapshotDir = path.join(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'prime-snap-')),
+    'snapshot',
+  );
+  writeSnapshotDir(snapshotDir, { kind: 'render', feature: variant });
+  const frozen = loadFeatureFromSnapshot(loadSnapshotDir(snapshotDir));
+  assert.deepEqual(frozen.capture, variant.capture);
+  assert.equal(frozen.id, 'variant');
+  writeJson(path.join(variantDir, 'feature.json'), {
+    schemaVersion: 1,
+    extends: './feature.json',
+    id: 'variant',
+  });
+  assert.throws(() => loadFeature('variant', { featuresDir }), /cycle/);
 });
 
 test('transaction-security-check fixture accepts edited copy and rejects a different primary type', () => {
@@ -259,7 +332,7 @@ test('checkFeature validates the bundled transaction-security-check feature', as
   const result = await checkFeature('transaction-security-check');
   assert.equal(result.feature.id, 'transaction-security-check');
   assert.equal(result.layout.source, 'loadLayoutConfig');
-  assert.equal(result.feature.capture.steps.length, 3);
+  assert.equal(result.feature.capture.steps.length, 2);
   assert.equal(result.feature.capture.interaction, null);
 });
 

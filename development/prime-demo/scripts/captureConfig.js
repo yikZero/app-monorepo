@@ -15,7 +15,13 @@ const LEGACY_REQUIRED_MARKERS = [
   'laserComplete',
   'shimmerComplete',
 ];
+// How much of the device screen the demo lays out in. `top`: only the part
+// the composed video shows (apps/mobile/prime-demo/core/viewport.ts), so the
+// camera can stay still. `full`: the real 393 × 852 layout.
+const CAPTURE_VIEWPORT_MODES = ['top', 'full'];
+const DEFAULT_CAPTURE_VIEWPORT = 'full';
 const CAPTURE_CONFIG_KEYS = new Set([
+  'viewport',
   'interaction',
   'readyMarker',
   'requiredMarkers',
@@ -81,6 +87,16 @@ function parseCaptureConfigObject(raw) {
     throw new Error(`capture config unknown keys: ${unknown.join(', ')}`);
   }
   const config = {};
+  if (Object.hasOwn(raw, 'viewport')) {
+    if (!CAPTURE_VIEWPORT_MODES.includes(raw.viewport)) {
+      throw new Error(
+        `viewport must be one of ${CAPTURE_VIEWPORT_MODES.join(', ')}, got ${JSON.stringify(
+          raw.viewport,
+        )}`,
+      );
+    }
+    config.viewport = raw.viewport;
+  }
   if (Object.hasOwn(raw, 'interaction')) {
     config.interaction = normalizeInteraction(raw.interaction, 'interaction');
   }
@@ -234,6 +250,10 @@ function resolveCaptureTiming(cli = {}, fileConfig = {}) {
   }
 
   return {
+    viewport:
+      fileConfig.viewport !== undefined
+        ? fileConfig.viewport
+        : DEFAULT_CAPTURE_VIEWPORT,
     interaction,
     readyMarker,
     requiredMarkers,

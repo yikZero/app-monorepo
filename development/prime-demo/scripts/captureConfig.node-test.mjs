@@ -330,15 +330,29 @@ test('bundled transaction-security-check timing resolves from its configuration'
   assert.equal(timing.startOffsetSeconds, raw.capture.startOffsetSeconds);
   assert.equal(timing.endCushionSeconds, raw.capture.endCushionSeconds);
   assert.equal(timing.startMarker, 'dappVisible');
-  assert.equal(timing.endMarker, 'closeRiskDetails');
+  assert.equal(timing.viewport, 'top');
+  assert.equal(timing.endMarker, 'showRiskDetails');
   assert.deepEqual(
     timing.steps.map((step) => step.id),
-    ['requestSignature', 'showRiskDetails', 'closeRiskDetails'],
+    ['requestSignature', 'showRiskDetails'],
   );
   assert.equal(timing.steps[0].pointMarker, 'dappReady');
-  assert.equal(timing.steps[2].holdMs, raw.capture.steps[2].holdMs);
+  assert.equal(timing.steps[1].holdMs, raw.capture.steps[1].holdMs);
   assert.equal(
     resolveRequestedEndOffsetSeconds(timing),
     raw.capture.endCushionSeconds,
+  );
+});
+
+test('capture viewport defaults to full and accepts only top or full', () => {
+  assert.equal(resolveCaptureTiming({}, {}).viewport, 'full');
+  assert.equal(
+    resolveCaptureTiming({}, parseCaptureConfigObject({ viewport: 'top' }))
+      .viewport,
+    'top',
+  );
+  assert.throws(
+    () => parseCaptureConfigObject({ viewport: 'half' }),
+    /viewport must be one of top, full/,
   );
 });

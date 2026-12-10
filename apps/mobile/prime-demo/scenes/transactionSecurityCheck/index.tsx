@@ -1,13 +1,16 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { Animated, StyleSheet } from 'react-native';
 
 import { YStack } from '@onekeyhq/components';
 
+import { isPrimeDemoTopViewport } from '../../core/viewport';
 import { getSceneParams } from '../types';
 
 import { TransactionSecurityDemoBrowser } from './Browser';
 import {
+  CONFIRM_SHEET_SCREEN_OPTIONS,
+  TransactionSecurityDemoConfirmScreen,
   TransactionSecurityDemoConfirmSheet,
   buildTransactionSecurityDemoConfirmParams,
 } from './ConfirmSheet';
@@ -21,6 +24,7 @@ import type { IPrimeDemoScene, IPrimeDemoStackParamList } from '../types';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 const ROUTE_BROWSER = 'TxSecurityBrowser';
+const ROUTE_CONFIRM = 'TxSecurityConfirm';
 
 type IScreenProps = NativeStackScreenProps<IPrimeDemoStackParamList, string>;
 
@@ -100,9 +104,15 @@ function BrowserScreen({ navigation, route }: IScreenProps) {
         onBack={handleDappBack}
         onSignatureRequested={() => {
           installTransactionSecurityDemoServices({ fixture, sceneKey });
-          setConfirmParams(
-            buildTransactionSecurityDemoConfirmParams({ fixture, sceneKey }),
-          );
+          // Viewport `full` opens the real native form sheet; `top` draws it
+          // inside the demo viewport (see ConfirmSheet.tsx).
+          if (isPrimeDemoTopViewport) {
+            setConfirmParams(
+              buildTransactionSecurityDemoConfirmParams({ fixture, sceneKey }),
+            );
+          } else {
+            navigation.navigate(ROUTE_CONFIRM, { sceneKey, fixture });
+          }
         }}
       />
       {homepageVisible ? (
@@ -126,8 +136,20 @@ function BrowserScreen({ navigation, route }: IScreenProps) {
   );
 }
 
+function ConfirmScreen({ route }: IScreenProps) {
+  const { sceneKey, fixture } = getSceneParams<ITransactionSecurityDemoFixture>(
+    route.params,
+  );
+  const params = useMemo(
+    () => buildTransactionSecurityDemoConfirmParams({ fixture, sceneKey }),
+    [fixture, sceneKey],
+  );
+  return <TransactionSecurityDemoConfirmScreen params={params} />;
+}
+
 // (Browser home bookmark ->) local Rewards dApp in a real WebView -> Permit2
-// signature request -> product SecurityCheckCard with a fixed Prime result.
+// signature request -> the product confirm page (SignGuard layout) with a
+// fixed Prime result.
 // fixture.opening picks where the video starts (see types.ts).
 export const transactionSecurityCheckScene: IPrimeDemoScene<ITransactionSecurityDemoFixture> =
   {
@@ -140,6 +162,11 @@ export const transactionSecurityCheckScene: IPrimeDemoScene<ITransactionSecurity
           name={ROUTE_BROWSER}
           options={{ headerShown: false, freezeOnBlur: false }}
           component={BrowserScreen}
+        />
+        <Stack.Screen
+          name={ROUTE_CONFIRM}
+          options={CONFIRM_SHEET_SCREEN_OPTIONS}
+          component={ConfirmScreen}
         />
       </Stack.Group>
     ),

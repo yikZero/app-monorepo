@@ -82,7 +82,7 @@ apps/mobile/prime-demo/    App 内演示壳：入口、Metro 配置、场景、s
 
 Rewards 的书签、dApp 页头和签名页图标共用 `apps/mobile/prime-demo/assets/rewards.png`；编辑同目录 SVG 后导出为 512×512 PNG，再重录。
 
-Transaction security check 从 2026-12-11 起镜头固定：演示在 393×517pt 的视口里排版，内容都在成片可见区（见 TRANSACTION_SECURITY.md）。需要移动镜头的 feature 仍可用 moves：镜头绑定实际操作节点：配置移动时长和事件前后到位时间，脚本从每次原片的节点推算开始时间。`arriveBefore` 提前到位，`arriveAfter` 事件后到位，二选一。
+Transaction security check 从 2026-12-11 起有两个版本：上方视角版镜头固定，演示在 393×517pt 的视口里排版；全高版 `transaction-security-check-full` 用真实布局、镜头下移（见 TRANSACTION_SECURITY.md）。需要移动镜头的 feature 仍可用 moves：镜头绑定实际操作节点：配置移动时长和事件前后到位时间，脚本从每次原片的节点推算开始时间。`arriveBefore` 提前到位，`arriveAfter` 事件后到位，二选一。
 
 ## App 接入方式
 

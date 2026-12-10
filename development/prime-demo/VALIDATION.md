@@ -1,5 +1,25 @@
 # Prime 演示视频验收
 
+## 新版确认页两个版本定稿（2026-12-11）
+
+基于 `f98591364d` 之后的提交。同一套 fixture、`capture.steps` 和 taps，用 `extends` 出两个 feature；构图都是 `prime-393x852.json`。
+
+| | 上方视角版 `transaction-security-check` | 全高版 `transaction-security-check-full` |
+| --- | --- | --- |
+| 布局 | `viewport: top`，393×517 视口，自绘浮动 sheet | `viewport: full`，393×852 真实布局，原生 form sheet + 浏览器底栏 |
+| 镜头 | 固定 | 点 Claim 后 0.4 秒起步，1.0 秒 smootherstep 到 246，停到结尾 |
+| take | `takes/2026-12-10T23-15-48-117Z` | `takes/2026-12-10T23-16-30-195Z`，镜头在 `renders/2026-12-10T23-17-36-144Z` 重合成（arriveAfter 1.0 → 1.4，没重录） |
+| 母版 | 735,553 字节 | 1,261,552 字节 |
+| 上传版 | `…/deliveries/2026-12-10T23-17-18-024Z/video.mp4`，406,148 字节 | `…/deliveries/2026-12-10T23-17-57-033Z/video.mp4`，664,022 字节 |
+
+两版都是 1920×1200 / 30fps / 308 帧 / 10.267 秒；上传版 H.264 High、yuv420p、BT.709 三项、无音轨、moov 在 mdat 前，CRF 23 没动，离 1.43 MB 还有很多余量。
+
+- 流程改为停在详情页结束：一段约 4 秒（3 秒录制 + 1.5 秒静帧，减去转场），不再返回卡片。原先的返回步骤在自绘 sheet 里找不到可见的 `nav-header-back`（Detox 15 秒超时），第一次录制失败在这一步。
+- 首帧白屏：第一次成功的 take 首帧 dApp 内容还没画出来（网页报就绪时只是排好版）。网页改为两次 `requestAnimationFrame` 后再报，重录后首帧正常。
+- 全高版第一次合成时镜头在点下 Claim 的同时起步，sheet 还没出现画面就往下走；改成点击后 0.4 秒起步（跟 sheet 上滑同步）。
+- 全高版到 246 时，结果状态最上沿会露出 Network 行图标的一小截（画布上沿），是 preset 下移上限决定的。
+- 测试：`node --test` 130 项通过（新增 extends 合并 / 路径 / 循环、viewport 参数、全高版继承关系）。
+
 ## 在 2026-12 的 x 上重建（2026-12-10）
 
 分支 `yikzero/prime-video-kit`，基于 `upstream/x` 的 `6b1f45f7c0`。工具从 9 月分支的源码重新落地，App 接入点按新 x 重写，没有套 9 月的 patch。机器：Zero-Macmini（Apple Silicon，macOS 27.2.1），Xcode 27.2、iOS 27.2 runtime，其余版本见 `environment/reference.json`。数据目录 `PRIME_DEMO_HOME=$GOOKO_SHARED_DATA_DIR/prime-video`，端口 Metro 42651 / fixture 42652。

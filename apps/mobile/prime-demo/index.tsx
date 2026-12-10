@@ -14,16 +14,16 @@ import { HyperlinkTextStub } from './core/HyperlinkTextStub';
 import {
   PRIME_DEMO_VIEWPORT_HEIGHT,
   applyPrimeDemoViewport,
+  isPrimeDemoTopViewport,
 } from './core/viewport';
 import { PrimeDemoApp } from './PrimeDemoApp';
 
 const rootStyle = { flex: 1, backgroundColor: '#FFFFFF' } as const;
-// Everything, sheets and overlays included, lays out in the part of the
-// screen the video shows (see core/viewport.ts).
-const viewportStyle = {
-  height: PRIME_DEMO_VIEWPORT_HEIGHT,
-  overflow: 'hidden',
-} as const;
+// Viewport `top`: everything, sheets and overlays included, lays out in the
+// part of the screen the video shows (see core/viewport.ts).
+const viewportStyle = isPrimeDemoTopViewport
+  ? ({ height: PRIME_DEMO_VIEWPORT_HEIGHT, overflow: 'hidden' } as const)
+  : ({ flex: 1 } as const);
 
 applyPrimeDemoViewport();
 

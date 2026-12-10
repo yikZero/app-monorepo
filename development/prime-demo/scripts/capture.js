@@ -387,7 +387,7 @@ function stopRecording(session) {
   });
 }
 
-async function initDetox(udid, appPath) {
+async function initDetox(udid, appPath, { viewport }) {
   process.env.SIMCTL_CHILD_ENABLE_NATIVE_BACKGROUND_THREAD = 'false';
   const detoxInternals = require('detox/internals');
   await detoxInternals.init({
@@ -431,6 +431,7 @@ async function initDetox(udid, appPath) {
       // RCT_jsLocation for the demo Metro, the demo JS reads the fixture origin.
       RCT_jsLocation: `localhost:${METRO_PORT}`,
       primeDemoFixtureOrigin: FIXTURE_ORIGIN,
+      primeDemoViewport: viewport,
     },
   });
   await device.disableSynchronization();
@@ -710,7 +711,7 @@ async function main() {
   const fixture = JSON.parse(fixtureRawBefore.toString('utf8'));
 
   log(
-    `driver ${args.driver} interaction ${timing.interaction || 'none'} steps ${
+    `driver ${args.driver} viewport ${timing.viewport} interaction ${timing.interaction || 'none'} steps ${
       timing.steps ? timing.steps.length : 0
     } taps ${args.taps || 'none'} fixture ${fixturePath} takeDir ${takeDir} layout ${
       args.layout || 'none'
@@ -738,7 +739,9 @@ async function main() {
         throw new Error(`App not found: ${args.appPath}`);
       }
       log('detox internals init + launchApp (before recording)');
-      detoxSession = await initDetox(args.udid, args.appPath);
+      detoxSession = await initDetox(args.udid, args.appPath, {
+        viewport: timing.viewport,
+      });
       log('prime-demo-start exists; idle launcher ready');
     } else {
       log('waiting for launcherReady (http driver)');
