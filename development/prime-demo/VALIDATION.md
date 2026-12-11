@@ -9,7 +9,7 @@
 - 上传版 `deliveries/2026-12-11T07-13-53-666Z/video.mp4`：H.264 High、yuv420p、BT.709 三项、无音轨、moov 在 mdat 前，351 帧 / 11.700 秒，286,841 字节。
 - 第一次 take（`07-11-11-096Z`）回复只露出约 1 秒：回复出现后画面静止，原片到最后一次画面变化就结束，`endCushionSeconds` 不起作用；改成 `compose.holdSeconds` 3.5 秒。之后把会话注入从渲染期挪到 layout effect（lint 要求），重录得到上面的 take。
 - 测试：`node --test` 130 项通过；`tsc`、`oxlint` 无报错。
-- 稳定版（同日下午，取代上面的 take）：viewport `top`、固定镜头、演示版对话页。take `takes/2026-12-11T08-02-12-489Z`，母版 334 帧 / 11.133 秒，317,012 字节；上传版 `deliveries/2026-12-11T08-02-50-188Z/video.mp4` 216,826 字节，H.264 High、BT.709 三项、无音轨。contact sheet 确认全程无镜头移动，只有一次页面推入。
+- 稳定版（同日下午，取代上面的 take）：viewport `top`、固定镜头、演示版对话页，Prime 胶囊按产品逻辑在消息发出后换成日期。take `takes/2026-12-11T08-05-06-353Z`，母版 333 帧 / 11.100 秒，305,759 字节；上传版 `deliveries/2026-12-11T08-05-43-104Z/video.mp4` 209,319 字节，H.264 High、BT.709 三项、无音轨。contact sheet 确认全程无镜头移动，只有一次页面推入。
 
 ## 新版确认页两个版本定稿（2026-12-11）
 

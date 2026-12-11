@@ -19,9 +19,9 @@
 | --- | --- |
 | 0–2.3 | 客服首页（模态 page sheet 样式），"Send us a message" 卡片第二行是 Prime 标识 |
 | 2.3 | 点 Send us a message，对话页横向推入 |
-| 2.6–4.8 | 对话页：顶部 Prime 优先胶囊，下面两个建议问题 |
-| 4.8 | 点 "I need help with a transaction"，建议问题收起，消息气泡带转圈出现在原位置 |
-| 5.5 | 消息已发出（时间 09:41） |
+| 2.6–5.0 | 新对话页：顶部 Prime 优先胶囊，下面两个建议问题 |
+| 5.0 | 点 "I need help with a transaction"，建议问题收起，消息气泡带转圈出现在原位置 |
+| 5.8 | 消息已发出（时间 09:41）：会话建立，Prime 胶囊换成日期 "Today"，标题栏出现头像 |
 | 7.5–11.1 | 固定回复出现在下方，最后 3.5 秒静帧 |
 
 第一版（2026-12-11 上午）用全高布局，镜头上下移动两次，产品对话页在消息发出后整页换版（问候区和 Prime 胶囊消失、气泡跳到顶部），观感不稳，已弃用。
@@ -30,7 +30,7 @@
 
 客服首页是 #15142 的产品页 SupportHome，经 `IntercomRouter` 放在演示的模态导航器里。viewport `top` 时，场景在 393 × 497 的可见区域里自己画出 iPhone page sheet（背后 #CCC，上沿 59 pt，圆角 38），原生 sheet 会盖满整个窗口，不能用。
 
-对话页是演示版 `scenes/prioritySupport/DemoConversation.tsx`，用产品的零件拼成（标题栏头像和名字、`SupportPrimeNote` 胶囊、建议问题按钮、`MessagePart` 气泡、发送中的气泡和转圈、输入框外观）。和产品页的区别是它从不重新排版：Prime 胶囊一直在顶部，消息依次加在下面，不滚动、不跳动；首页已经问过 "How can we help?"，这里不再重复，给回复留出位置。它不调用消息会话，节奏由 fixture 的 `sendDelayMs`（转圈时长）和 `replyDelayMs`（回复间隔）决定，回复布局完成时报 `supportReplyDelivered`。
+对话页是演示版 `scenes/prioritySupport/DemoConversation.tsx`，用产品的零件拼成（标题栏头像和名字、`SupportPrimeNote` 胶囊、建议问题按钮、`MessagePart` 气泡、发送中的气泡和转圈、输入框外观）。显示逻辑跟产品一致：Prime 标识只对已登录且订阅有效的用户显示（`useSupportIsPrime`），出现在首页 "Send us a message" 卡片和新对话的问候区；会话建立后（产品里 `conversationId` 有值）问候区连同胶囊消失，标题栏加上头像，列表顶部是日期；已有会话和消息里都没有 Prime 标识。和产品页的区别只在排版：日期占用胶囊的位置，消息依次加在下面，不滚动、不跳动；问候区去掉了头像和标题，首页已经问过 "How can we help?"，这里不再重复，给回复留出位置。它不调用消息会话，节奏由 fixture 的 `sendDelayMs`（转圈时长）和 `replyDelayMs`（回复间隔）决定，回复布局完成时报 `supportReplyDelivered`。
 
 首页读的消息客户端被演示 Metro 换成 `apps/mobile/prime-demo/stubs/intercomClient.ts`：不连 Intercom、不建会话、不发消息，`scenes/prioritySupport/session.ts` 按 fixture 的 `home`、`open`、`inbox` 回答。
 

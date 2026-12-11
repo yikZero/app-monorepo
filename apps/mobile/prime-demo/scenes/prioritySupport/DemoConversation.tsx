@@ -20,6 +20,7 @@ import { MessagePart } from '@onekeyhq/kit/src/views/Intercom/components/Message
 import { SupportAvatars } from '@onekeyhq/kit/src/views/Intercom/components/SupportAvatar';
 import { SupportPrimeNote } from '@onekeyhq/kit/src/views/Intercom/components/SupportPrimeNote';
 import type { IIntercomPart } from '@onekeyhq/shared/src/modules3rdParty/intercom/messengerTypes';
+import { formatRelativeDate } from '@onekeyhq/shared/src/utils/dateUtils';
 
 import { reportPrimeDemoMarker } from '../../core/reportMarker';
 
@@ -29,14 +30,17 @@ import { demoTimestamp } from './session';
 // Matches SupportComposer's one-line height and corner.
 const COMPOSER_BUTTON = 32;
 const COMPOSER_RADIUS = 22;
+// SupportPrimeNote's chip: a 20 pt line plus its 4 pt padding and hairline.
+const CHIP_HEIGHT = 29;
 
 type IStage = 'new' | 'sending' | 'sent' | 'replied';
 
 // A staged conversation for the video, built from the product's own pieces
 // (header title, Prime chip, suggestions, MessagePart bubbles, composer look).
-// Unlike the product page it never re-lays out: the greeting and the Prime
-// chip stay on top and every message is added below them, so nothing on
-// screen jumps or scrolls while the camera holds still.
+// It follows the product's states (Prime chip on the new conversation, the
+// header avatar and the date once it exists) but never re-lays out: the
+// date takes the chip's slot and every message is added below it, so nothing
+// on screen jumps or scrolls while the camera holds still.
 export function DemoConversation() {
   const scene = useContext(PrioritySupportDemoContext);
   const [stage, setStage] = useState<IStage>('new');
@@ -103,10 +107,15 @@ export function DemoConversation() {
     [fixture],
   );
 
+  // As in the product, the conversation exists once the message is accepted:
+  // from then on the header carries the team's avatar and the Prime chip,
+  // which only greets a new conversation, gives way to the day's date.
+  const isCreated = stage === 'sent' || stage === 'replied';
+
   const renderHeaderTitle = useCallback(
     () => (
       <XStack gap="$1.5" alignItems="center" maxWidth={240}>
-        {fixture?.conversation.header.avatars.length ? (
+        {isCreated && fixture?.conversation.header.avatars.length ? (
           <SupportAvatars
             avatars={fixture.conversation.header.avatars}
             size={20}
@@ -117,7 +126,7 @@ export function DemoConversation() {
         </SizableText>
       </XStack>
     ),
-    [fixture],
+    [fixture, isCreated],
   );
 
   const onReplyLayout = useCallback(() => {
@@ -139,8 +148,25 @@ export function DemoConversation() {
         <YStack flex={1} bg="$bgApp" px="$4" pt="$4">
           {/* Home already asked "How can we help?"; the greeting here is
               only the Prime chip, which keeps room for the reply. */}
-          <YStack testID="support-chat-intro" alignItems="center" pb="$5">
-            <SupportPrimeNote testID="support-chat-prime-note" variant="chip" />
+          {/* One slot for the chip and the date that replaces it, so the
+              messages below keep their place. */}
+          <YStack
+            testID="support-chat-intro"
+            alignItems="center"
+            justifyContent="center"
+            minHeight={CHIP_HEIGHT}
+            mb="$5"
+          >
+            {isCreated ? (
+              <SizableText size="$bodySm" color="$textSubdued">
+                {formatRelativeDate(new Date(userPart.createdAt * 1000))}
+              </SizableText>
+            ) : (
+              <SupportPrimeNote
+                testID="support-chat-prime-note"
+                variant="chip"
+              />
+            )}
           </YStack>
           {stage === 'new' ? (
             <XStack flexWrap="wrap" gap="$2">
