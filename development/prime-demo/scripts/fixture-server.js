@@ -25,6 +25,7 @@ const ASSET_FILES = new Set([
   'usdc.png',
   'uniswap.png',
   'rewards.png',
+  'onekey-support.png',
 ]);
 const dappIndexPath = path.resolve(__dirname, '../dapp/index.html');
 

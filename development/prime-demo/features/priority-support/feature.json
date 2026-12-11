@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "priority-support",
+  "title": "Prime Priority support",
+  "scene": "priority-support",
+  "fixture": "fixture.json",
+  "camera": "camera.json",
+  "taps": "taps.json",
+  "layout": "../../presets/prime-393x852.json",
+  "capture": {
+    "viewport": "full",
+    "readyMarker": "supportVisible",
+    "requiredMarkers": [],
+    "waitAfterReadyMs": 2000,
+    "startMarker": "supportVisible",
+    "endMarker": "supportReplyDelivered",
+    "startOffsetSeconds": 0,
+    "endCushionSeconds": 3.2,
+    "steps": [
+      {
+        "id": "openConversation",
+        "testID": "support-new-conversation",
+        "waitForTestID": "support-chat-prime-note",
+        "holdMs": 2200
+      },
+      {
+        "id": "sendSuggestion",
+        "testID": "support-suggestion-transaction",
+        "waitForMarker": "supportReplyDelivered",
+        "holdMs": 200
+      }
+    ]
+  },
+  "compose": {
+    "holdSeconds": 3.5
+  }
+}

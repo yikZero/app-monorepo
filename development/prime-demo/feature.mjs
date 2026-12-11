@@ -23,7 +23,10 @@ export const FEATURES_DIR = path.join(PRIME_DEMO_ROOT, 'features');
 export const FEATURE_SCHEMA_VERSION = 1;
 // Scenes the app shell on this branch can record. Keep in sync with
 // apps/mobile/prime-demo/scenes/registry.ts.
-export const RECORDABLE_SCENES = ['transaction-security-check'];
+export const RECORDABLE_SCENES = [
+  'transaction-security-check',
+  'priority-support',
+];
 // Legacy scenes whose takes and render snapshots can still be re-composed
 // (render / replay / export) but no longer have an app scene to record.
 export const LEGACY_SCENES = ['signguard-permit2'];
@@ -32,6 +35,9 @@ export const FEATURE_ID_RE = /^[a-z0-9][a-z0-9-]*$/;
 export const KNOWN_LIMITATIONS = {
   'signguard-permit2': [
     'Legacy scene: render / replay from existing takes only. The app shell on this branch has no SignGuard scene, so record is refused.',
+  ],
+  'priority-support': [
+    'The support screens are the product components from #15142, but every messenger answer (home, conversation, reply) is a local fixture: no Intercom connection, no message is sent.',
   ],
   'transaction-security-check': [
     'The browser shell and scan response are local fixtures. Camera timing follows capture events; framing still needs review after UI layout changes.',

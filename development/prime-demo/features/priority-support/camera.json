@@ -1,0 +1,20 @@
+{
+  "offsetUnits": "designPx",
+  "initialY": 0,
+  "moves": [
+    {
+      "marker": "openConversation",
+      "arriveAfter": 1.0,
+      "duration": 1.0,
+      "y": 172,
+      "easing": "smootherstep"
+    },
+    {
+      "marker": "sendSuggestion",
+      "arriveAfter": 1.0,
+      "duration": 1.0,
+      "y": 0,
+      "easing": "smootherstep"
+    }
+  ]
+}

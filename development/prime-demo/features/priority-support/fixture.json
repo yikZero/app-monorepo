@@ -1,0 +1,105 @@
+{
+  "scene": "priority-support",
+  "userId": "prime-demo-user",
+  "email": "member@example.com",
+  "clock": "09:41",
+  "sendDelayMs": 700,
+  "replyDelayMs": 2000,
+  "home": {
+    "homeLabel": "Home",
+    "messagesLabel": "Messages",
+    "newConversationLabel": "Send us a message",
+    "recentConversationLimit": 1,
+    "articles": [
+      {
+        "id": "connect-hardware",
+        "title": "Connect a hardware wallet to the OneKey App",
+        "url": "https://help.onekey.so/"
+      },
+      {
+        "id": "get-started",
+        "title": "Get started with OneKey",
+        "url": "https://help.onekey.so/"
+      },
+      {
+        "id": "pending-transaction",
+        "title": "Why is my transaction still pending?",
+        "url": "https://help.onekey.so/"
+      },
+      {
+        "id": "backup",
+        "title": "Back up your recovery phrase",
+        "url": "https://help.onekey.so/"
+      }
+    ],
+    "links": []
+  },
+  "open": {
+    "canCreateConversation": true,
+    "canWriteMessage": true,
+    "welcome": "How can we help?",
+    "composerPlaceholder": "Message…",
+    "suggestionPrompt": "",
+    "newConversationLabel": "Send us a message",
+    "newConversationSubtitle": "",
+    "header": {
+      "title": "OneKey Support",
+      "subtitle": "",
+      "avatars": [
+        {
+          "imageUrl": "/assets/onekey-support.png",
+          "initials": "OK",
+          "label": "OneKey Support"
+        }
+      ]
+    },
+    "appearance": {
+      "brandName": "OneKey",
+      "logoUrl": "/assets/onekey-support.png",
+      "greeting": "Hi there 👋",
+      "introduction": "How can we help?",
+      "showAvatars": false
+    },
+    "initialParts": [],
+    "suggestions": [
+      {
+        "id": "transaction",
+        "text": "I need help with a transaction"
+      },
+      {
+        "id": "hardware",
+        "text": "Hardware wallet connection"
+      }
+    ],
+    "createParams": {}
+  },
+  "inbox": [],
+  "conversation": {
+    "id": "prime-demo-conversation",
+    "title": "I need help with a transaction",
+    "placeholder": "Message…",
+    "header": {
+      "title": "OneKey Support",
+      "subtitle": "",
+      "avatars": [
+        {
+          "imageUrl": "/assets/onekey-support.png",
+          "initials": "OK",
+          "label": "OneKey Support"
+        }
+      ]
+    }
+  },
+  "reply": {
+    "author": "OneKey Support",
+    "avatar": {
+      "imageUrl": "/assets/onekey-support.png",
+      "initials": "OK",
+      "label": "OneKey Support"
+    },
+    "paragraphs": [
+      "Thanks for reaching out. As a Prime member, your conversation is routed for priority handling.",
+      "Please share the transaction hash or a screenshot so we can look into it."
+    ]
+  }
+}
