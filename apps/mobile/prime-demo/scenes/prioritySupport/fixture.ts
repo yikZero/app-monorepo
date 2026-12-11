@@ -24,7 +24,6 @@ const IMAGE_KEYS = new Set([
 const MAX_DELAY_MS = 120_000;
 
 // Image fields name fixture-server assets; point them at this take's server.
-
 function resolveImages(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(resolveImages);
