@@ -9,6 +9,7 @@ import {
 } from 'react';
 
 import { NavigationRouteContext, useRoute } from '@react-navigation/native';
+import { View } from 'react-native';
 
 import { EPageType, YStack } from '@onekeyhq/components';
 import { RootModalNavigator } from '@onekeyhq/components/src/layouts/Navigation/Navigator';
@@ -20,9 +21,15 @@ import { EIntercomRoutes } from '@onekeyhq/shared/src/routes/intercom';
 import type { IIntercomSupportRoute } from '@onekeyhq/shared/src/routes/intercom';
 
 import { reportPrimeDemoMarker } from '../../core/reportMarker';
+import {
+  PRIME_DEMO_VISIBLE_HEIGHT,
+  isPrimeDemoTopViewport,
+} from '../../core/viewport';
 import { setPrimeDemoIntercomSession } from '../../stubs/intercomClient';
 import { getSceneParams } from '../types';
 
+import { PrioritySupportDemoContext } from './context';
+import { DemoConversation } from './DemoConversation';
 import { parsePrioritySupportDemoFixture } from './fixture';
 import { createPrioritySupportDemoSession } from './session';
 import { PRIME_DEMO_SCENE_PRIORITY_SUPPORT } from './types';
@@ -36,6 +43,22 @@ const ROUTE_SUPPORT = 'PrioritySupportSheet';
 // Logo and avatars are HTTP images from the fixture server; give them a beat
 // to draw after Home has its content before the video starts.
 const VISIBLE_SETTLE_MS = 400;
+
+// Viewport top: the iPhone page sheet drawn in place (measured on the
+// full-height take: the white page dimmed to #CCC behind, the sheet's edge
+// 59 pt from the top), ending where the video's frame does.
+const SHEET_TOP = 59;
+const SHEET_RADIUS = 38;
+const sheetBackdropStyle = { flex: 1, backgroundColor: '#CCCCCC' } as const;
+const sheetStyle = {
+  marginTop: SHEET_TOP,
+  height: PRIME_DEMO_VISIBLE_HEIGHT - SHEET_TOP,
+  borderTopLeftRadius: SHEET_RADIUS,
+  borderTopRightRadius: SHEET_RADIUS,
+  borderCurve: 'continuous',
+  overflow: 'hidden',
+  backgroundColor: '#FFFFFF',
+} as const;
 
 type IScreenProps = NativeStackScreenProps<IPrimeDemoStackParamList, string>;
 
@@ -66,11 +89,17 @@ function DemoSupportHome() {
 const SUPPORT_CONFIG: IModalRootNavigatorConfig<EModalRoutes>[] = [
   {
     name: EModalRoutes.IntercomModal,
-    children: IntercomRouter.map((item) =>
-      item.name === EIntercomRoutes.Home
-        ? { ...item, component: DemoSupportHome }
-        : item,
-    ),
+    children: IntercomRouter.map((item) => {
+      if (item.name === EIntercomRoutes.Home) {
+        return { ...item, component: DemoSupportHome };
+      }
+      // The staged conversation (see DemoConversation) instead of the
+      // product page, whose layout switches once the conversation exists.
+      if (item.name === EIntercomRoutes.Conversation) {
+        return { ...item, component: DemoConversation };
+      }
+      return item;
+    }),
   },
 ];
 
@@ -159,10 +188,28 @@ function SupportScreen({ navigation, route }: IScreenProps) {
     return () => clearTimeout(timer);
   }, [isHomeAnswered, isPresented, sceneKey]);
 
+  const demo = useMemo(() => ({ fixture, sceneKey }), [fixture, sceneKey]);
+
   return (
-    <SupportRouteContext.Provider value={supportRoute}>
-      <RootModalNavigator config={SUPPORT_CONFIG} pageType={EPageType.modal} />
-    </SupportRouteContext.Provider>
+    <PrioritySupportDemoContext.Provider value={demo}>
+      <SupportRouteContext.Provider value={supportRoute}>
+        {isPrimeDemoTopViewport ? (
+          <View style={sheetBackdropStyle}>
+            <View style={sheetStyle}>
+              <RootModalNavigator
+                config={SUPPORT_CONFIG}
+                pageType={EPageType.modal}
+              />
+            </View>
+          </View>
+        ) : (
+          <RootModalNavigator
+            config={SUPPORT_CONFIG}
+            pageType={EPageType.modal}
+          />
+        )}
+      </SupportRouteContext.Provider>
+    </PrioritySupportDemoContext.Provider>
   );
 }
 
@@ -182,8 +229,14 @@ export const prioritySupportScene: IPrimeDemoScene<IPrioritySupportDemoFixture> 
         />
         <Stack.Screen
           name={ROUTE_SUPPORT}
-          // ERootRoutes.Modal on iPhone (makeModalScreenOptions): page sheet.
-          options={{ headerShown: false, presentation: 'modal' }}
+          // Full height: ERootRoutes.Modal on iPhone (makeModalScreenOptions),
+          // a page sheet. Viewport top: a native sheet would cover the whole
+          // window, so support fills the short viewport as a plain page.
+          options={
+            isPrimeDemoTopViewport
+              ? { headerShown: false, animation: 'none' }
+              : { headerShown: false, presentation: 'modal' }
+          }
           component={SupportScreen}
         />
       </Stack.Group>

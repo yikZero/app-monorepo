@@ -13,28 +13,28 @@
 
 ## 演示内容
 
-客服首页（"Send us a message" 卡片第二行是 Prime 标识）→ 点 "Send us a message" → 新对话页（团队头像、"How can we help?"、Prime 优先标识胶囊、两个建议问题）→ 点 "I need help with a transaction" → 消息发出 → 约 2 秒后出现固定回复 → 停在回复上。
+镜头全程固定（viewport `top`，相机只有一个 `{at:0,y:0}` 关键帧），画面里只有页面本身的变化：
 
-| 秒 | 画面 | 镜头 |
-| --- | --- | --- |
-| 0–2.4 | 客服首页 | 顶部 |
-| 2.4 | 点 Send us a message，新对话页推入 | 1 秒 smootherstep 下移到 172，框住头像、标题、Prime 胶囊和建议问题 |
-| 2.4–5.3 | 新对话页 | 172 |
-| 5.3 | 点建议问题，消息发送中 | 1 秒回到顶部 |
-| 6.3 | 消息已发出，对话页换成已有会话的样子（Prime 胶囊是新对话专属，随之消失） | 顶部 |
-| 8.1–11.7 | 固定回复，最后 3.5 秒静帧 | 顶部 |
+| 秒 | 画面 |
+| --- | --- |
+| 0–2.3 | 客服首页（模态 page sheet 样式），"Send us a message" 卡片第二行是 Prime 标识 |
+| 2.3 | 点 Send us a message，对话页横向推入 |
+| 2.6–4.8 | 对话页：顶部 Prime 优先胶囊，下面两个建议问题 |
+| 4.8 | 点 "I need help with a transaction"，建议问题收起，消息气泡带转圈出现在原位置 |
+| 5.5 | 消息已发出（时间 09:41） |
+| 7.5–11.1 | 固定回复出现在下方，最后 3.5 秒静帧 |
+
+第一版（2026-12-11 上午）用全高布局，镜头上下移动两次，产品对话页在消息发出后整页换版（问候区和 Prime 胶囊消失、气泡跳到顶部），观感不稳，已弃用。
 
 ## 页面和数据
 
-页面全部是 #15142 的产品组件（`packages/kit/src/views/Intercom` 的 SupportHome / SupportConversation，经 `IntercomRouter` 放在 iPhone 的模态 page sheet 里，和 App 的 `ERootRoutes.Modal` 一样）。它们读的消息客户端被演示 Metro 换成 `apps/mobile/prime-demo/stubs/intercomClient.ts`：不连 Intercom、不建会话、不发消息，会话由场景按 fixture 回答（`scenes/prioritySupport/session.ts`）：
+客服首页是 #15142 的产品页 SupportHome，经 `IntercomRouter` 放在演示的模态导航器里。viewport `top` 时，场景在 393 × 497 的可见区域里自己画出 iPhone page sheet（背后 #CCC，上沿 59 pt，圆角 38），原生 sheet 会盖满整个窗口，不能用。
 
-| 页面调用 | fixture 字段 |
-| --- | --- |
-| `getHome` / `getOpen` / `listConversations` | `home`、`open`、`inbox` |
-| `createConversation` | 等 `sendDelayMs` 后在内存里建会话，消息时间按 `clock`（09:41，与状态栏一致） |
-| 固定回复 | `replyDelayMs` 后加上 `reply`，并像推送一样发 `SupportConversationUpdated`，页面自己刷新；回复首次被读到时报 `supportReplyDelivered` |
+对话页是演示版 `scenes/prioritySupport/DemoConversation.tsx`，用产品的零件拼成（标题栏头像和名字、`SupportPrimeNote` 胶囊、建议问题按钮、`MessagePart` 气泡、发送中的气泡和转圈、输入框外观）。和产品页的区别是它从不重新排版：Prime 胶囊一直在顶部，消息依次加在下面，不滚动、不跳动；首页已经问过 "How can we help?"，这里不再重复，给回复留出位置。它不调用消息会话，节奏由 fixture 的 `sendDelayMs`（转圈时长）和 `replyDelayMs`（回复间隔）决定，回复布局完成时报 `supportReplyDelivered`。
 
-Prime 状态由场景写进 `primePersistAtom`（已登录、订阅有效），`useSupportIsPrime` 照常读它。客服身份中性：名字 "OneKey Support"，头像是 OneKey 标志（`assets/onekey-support.png`，由 `components/svg/illus/logo-circular.svg` 转成绿底黑标），没有真实员工的名字和照片。首页文章列表的顺序让画面底边落在两行之间，不切文字。
+首页读的消息客户端被演示 Metro 换成 `apps/mobile/prime-demo/stubs/intercomClient.ts`：不连 Intercom、不建会话、不发消息，`scenes/prioritySupport/session.ts` 按 fixture 的 `home`、`open`、`inbox` 回答。
+
+Prime 状态由场景写进 `primePersistAtom`（已登录、订阅有效），`useSupportIsPrime` 照常读它。客服身份中性：名字 "OneKey Support"，头像是 OneKey 标志（`assets/onekey-support.png`，由 `components/svg/illus/logo-circular.svg` 转成绿底黑标），没有真实员工的名字和照片。固定回复只说优先处理，不含时效。
 
 ## 重录
 
@@ -44,4 +44,4 @@ node development/prime-demo/demo.mjs record priority-support
 node development/prime-demo/demo.mjs render priority-support --take latest
 ```
 
-只改了 JS，不用 `build-ios`（#15142 没有改原生依赖，`doctor record` 显示 `.app` 与 Podfile.lock 一致）。回复出现后画面静止，simctl 原片在最后一次画面变化处结束，所以回复的阅读时间靠 `compose.holdSeconds`（3.5 秒），`endCushionSeconds` 只决定录制多等多久。
+只改了 JS，不用 `build-ios`（#15142 没有改原生依赖，`doctor record` 显示 `.app` 与 Podfile.lock 一致）。回复出现后画面静止，simctl 原片在最后一次画面变化处结束，所以回复的阅读时间靠 `compose.holdSeconds`（3.5 秒），`endCushionSeconds` 只决定录制多等多久。改回复文案后先在模拟器上量一下：回复底边要在输入框（y 439）之上，四行以内。

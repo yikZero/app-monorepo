@@ -8,7 +8,7 @@
   "taps": "taps.json",
   "layout": "../../presets/prime-393x852.json",
   "capture": {
-    "viewport": "full",
+    "viewport": "top",
     "readyMarker": "supportVisible",
     "requiredMarkers": [],
     "waitAfterReadyMs": 2000,

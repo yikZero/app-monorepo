@@ -21,7 +21,7 @@ function wait(ms: number) {
 }
 
 // Seconds since epoch for today at the fixture's clock time.
-function demoTimestamp(clock: string, offsetSeconds = 0) {
+export function demoTimestamp(clock: string, offsetSeconds = 0) {
   const [hours, minutes] = clock.split(':').map(Number);
   const date = new Date();
   date.setHours(hours, minutes, 0, 0);
