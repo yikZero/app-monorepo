@@ -1,5 +1,14 @@
 # Prime 演示视频验收
 
+## 客服优先 HyperFrames 版（2026-12-11）
+
+`hyperframes/priority-support/`，hyperframes 0.10.33 + gsap 3.15.0，渲染用 HyperFrames 固定的 chrome-headless-shell 158.0.8127.107。
+
+- 截图：`capture-stills.sh` 一次约 3.5 分钟，五张 1178×2556 静态图 + `layout.js`。
+- 渲染：`hyperframes render --fps 30 --quality delivery` 4–6 秒。母版 `output/hyperframes/priority-support/2026-12-11T09-34-29Z/master.mp4` 333 帧 / 11.100 秒，578,570 字节；`export --crf 23` 上传版 `deliveries/2026-12-11T09-34-35-821Z/video.mp4` 277,798 字节，H.264 High、yuv420p、BT.709 三项、无音轨、moov 在 mdat 前。
+- 确定性：同一 GPU 模式渲染两次，MP4 字节一致；`--no-browser-gpu`（SwiftShader）与默认 GPU 模式的帧不同，平均 PSNR 53.3 dB，肉眼看不出。
+- `hyperframes check`：0 error；三处画框超出画布的提示已标 `data-layout-allow-overflow`（机身和屏幕本来就延伸到画布外）。`lint` 只剩「单文件 311 行，建议拆分」的提示。
+
 ## 客服优先 priority-support（2026-12-11）
 
 分支 `yikzero/prime-video-priority-support`（`prime-video-kit` + #15142 的分支 `3aa128efcc`）。说明见 `PRIORITY_SUPPORT.md`。

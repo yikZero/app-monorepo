@@ -45,3 +45,7 @@ node development/prime-demo/demo.mjs render priority-support --take latest
 ```
 
 只改了 JS，不用 `build-ios`（#15142 没有改原生依赖，`doctor record` 显示 `.app` 与 Podfile.lock 一致）。回复出现后画面静止，simctl 原片在最后一次画面变化处结束，所以回复的阅读时间靠 `compose.holdSeconds`（3.5 秒），`endCushionSeconds` 只决定录制多等多久。改回复文案后先在模拟器上量一下：回复底边要在输入框（y 439）之上，四行以内。
+
+## HyperFrames 版
+
+同一条视频的另一种做法在 `hyperframes/priority-support/`：模拟器截五张固定数据静态图，用 HyperFrames（HTML + GSAP，本地 CLI）拆图层做动画。截图、合成、渲染步骤和镜头节奏见那里的 README。

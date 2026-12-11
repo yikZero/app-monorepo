@@ -18,7 +18,13 @@ const IMAGE_KEYS = new Set([
   'headerImageDarkUrl',
 ]);
 
+// Two minutes: capture-stills.sh (the stills for the code-animated version)
+// stretches the send and reply delays so a slow screenshot still lands in
+// each state.
+const MAX_DELAY_MS = 120_000;
+
 // Image fields name fixture-server assets; point them at this take's server.
+
 function resolveImages(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(resolveImages);
@@ -42,10 +48,10 @@ function requireDelayMs(record: Record<string, unknown>, key: string) {
     typeof value !== 'number' ||
     !Number.isFinite(value) ||
     value < 0 ||
-    value > 30_000
+    value > MAX_DELAY_MS
   ) {
     throw new PrimeDemoFixtureLoadError(
-      `Fixture ${key} must be a number between 0 and 30000`,
+      `Fixture ${key} must be a number between 0 and ${MAX_DELAY_MS}`,
     );
   }
   return value;

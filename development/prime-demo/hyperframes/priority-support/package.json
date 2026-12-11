@@ -1,0 +1,14 @@
+{
+  "name": "prime-demo-hyperframes-priority-support",
+  "private": true,
+  "type": "module",
+  "description": "Prime priority-support demo composed with HyperFrames from simulator stills (local CLI only).",
+  "scripts": {
+    "check": "hyperframes check",
+    "render": "hyperframes render --fps 30 --quality delivery"
+  },
+  "devDependencies": {
+    "gsap": "3.15.0",
+    "hyperframes": "0.10.33"
+  }
+}

@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1200" />
+    <!-- Local, version-locked GSAP (package-lock.json); no CDN at render time. -->
+    <script src="node_modules/gsap/dist/gsap.min.js"></script>
+    <!-- Written by capture-stills.sh: where each support-* testID sits, in pt. -->
+    <script src="assets/layout.js"></script>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1200px;
+        overflow: hidden;
+        background: #000;
+      }
+      /* presets/prime-393x852.json at outputScale 3. */
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1200px;
+        overflow: hidden;
+        background: linear-gradient(180deg, #39db00 0%, #00c9a5 100%);
+      }
+      .phone-stroke {
+        position: absolute;
+        left: 516px;
+        top: 132px;
+        width: 888px;
+        height: 1400px;
+        border-radius: 141px;
+        background: rgba(0, 0, 0, 0.2);
+      }
+      .phone-body {
+        position: absolute;
+        left: 528px;
+        top: 144px;
+        width: 864px;
+        height: 1400px;
+        border-radius: 129px;
+        background: #000;
+      }
+      /* The 393 pt screen in the 816 px aperture (2.0763 px/pt). Layout is in
+         whole output pixels, not a scaled pt box: sprites cut from the same
+         still then land on the same pixels as the page under them, with no
+         seams at their edges. */
+      #screen {
+        position: absolute;
+        left: 552px;
+        top: 168px;
+        width: 816px;
+        height: 1771px;
+        border-radius: 105px 105px 0 0;
+        overflow: hidden;
+        background: #fff;
+      }
+      .full {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 816px;
+        height: 1771px;
+        background-size: 816px auto;
+        background-repeat: no-repeat;
+      }
+      /* The page sheet under the status bar (59 pt). 48 pt circular corners
+         sit inside iOS's 38 pt continuous ones, so a sliding page never shows
+         its own corner pixels. */
+      #sheet {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 816px;
+        height: 1771px;
+        clip-path: inset(123px 0 0 0 round 100px 100px 0 0);
+      }
+      .page {
+        will-change: transform;
+      }
+      #conversation {
+        box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
+      }
+      .sprite,
+      .blank {
+        position: absolute;
+        background-repeat: no-repeat;
+        background-size: 816px auto;
+      }
+      .blank {
+        background: #fff;
+      }
+      /* Each still carries the sheet's rounded top corners; a page sliding
+         across the screen must not, so its corners are filled with the page
+         white outside a 48 pt circle (inside iOS's continuous curve). */
+      .corner {
+        position: absolute;
+        top: 123px;
+        width: 100px;
+        height: 100px;
+        background: #fff;
+      }
+      .corner.left {
+        left: 0;
+        -webkit-mask-image: radial-gradient(
+          circle at 100px 100px,
+          transparent 99px,
+          #000 100px
+        );
+        mask-image: radial-gradient(
+          circle at 100px 100px,
+          transparent 99px,
+          #000 100px
+        );
+      }
+      .corner.right {
+        right: 0;
+        -webkit-mask-image: radial-gradient(
+          circle at 0 100px,
+          transparent 99px,
+          #000 100px
+        );
+        mask-image: radial-gradient(
+          circle at 0 100px,
+          transparent 99px,
+          #000 100px
+        );
+      }
+      /* Simulator stills leave out the Dynamic Island the recorded take shows;
+         measured on the iOS master (125 x 37 pt, 11.6 pt from the top). */
+      #island {
+        position: absolute;
+        left: 279px;
+        top: 24px;
+        width: 258px;
+        height: 76px;
+        border-radius: 38px;
+        background: #000;
+      }
+      #taps {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1920px;
+        height: 1200px;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="11.1"
+      data-width="1920"
+      data-height="1200"
+    >
+      <div class="phone-stroke" data-layout-allow-overflow></div>
+      <div class="phone-body" data-layout-allow-overflow></div>
+      <div id="screen" data-layout-allow-overflow>
+        <!-- Status bar and the dimmed page behind the sheet never move. -->
+        <div class="full" data-still="1-home"></div>
+        <div id="sheet">
+          <div id="home" class="full page" data-still="1-home">
+            <div class="corner left"></div>
+            <div class="corner right"></div>
+            <div
+              id="card-cover"
+              class="blank"
+              style="background: #fafafa"
+            ></div>
+            <div
+              id="card"
+              class="sprite"
+              data-still="1-home"
+              data-rect="1-home:support-new-conversation"
+            >
+              <div id="card-press" class="press"></div>
+            </div>
+            <div
+              id="home-dim"
+              class="full"
+              style="background: #000; opacity: 0"
+            ></div>
+          </div>
+          <div
+            id="conversation"
+            class="full page"
+            data-still="2-new-conversation"
+          >
+            <div class="corner left"></div>
+            <div class="corner right"></div>
+            <div id="title-blank" class="blank"></div>
+            <div
+              id="title-new"
+              class="sprite"
+              data-still="2-new-conversation"
+            ></div>
+            <div id="title-created" class="sprite" data-still="4-sent"></div>
+            <div
+              id="intro-blank"
+              class="blank"
+              data-rect="2-new-conversation:support-chat-intro"
+            ></div>
+            <div
+              id="chip"
+              class="sprite"
+              data-still="2-new-conversation"
+              data-rect="2-new-conversation:support-chat-prime-note"
+            ></div>
+            <div
+              id="today"
+              class="sprite"
+              data-still="4-sent"
+              data-rect="4-sent:support-chat-intro"
+            ></div>
+            <div id="suggestions-blank" class="blank"></div>
+            <div
+              id="suggestions"
+              class="sprite"
+              data-still="2-new-conversation"
+            >
+              <div id="suggestion-press" class="press"></div>
+            </div>
+            <div id="question" class="sprite" data-still="3-sending"></div>
+            <div id="spinner" class="sprite" data-still="3-sending"></div>
+            <div id="time" class="sprite" data-still="4-sent"></div>
+            <div id="reply" class="sprite" data-still="5-reply"></div>
+            <div id="reply-caption" class="sprite" data-still="5-reply"></div>
+          </div>
+        </div>
+        <div id="island"></div>
+      </div>
+      <canvas id="taps" width="1920" height="1200"></canvas>
+    </div>
+    <script>
+      const L = window.PRIME_LAYOUT;
+      const rectOf = (state, id) => {
+        const rect = L?.[state]?.[id];
+        if (!rect)
+          throw new Error(
+            `layout.js has no ${id} in ${state}; rerun capture-stills.sh`,
+          );
+        return rect;
+      };
+      const still = (name) => `url("assets/${name}.png")`;
+
+      const K = 816 / 393;
+      const px = (pt) => Math.round(pt * K);
+      // Places a sprite: the still's pixels at [x, y, w, h] (pt), in place,
+      // snapped to whole output pixels.
+      const place = (el, [x, y, w, h], radius = 0) => {
+        const left = px(x);
+        const top = px(y);
+        Object.assign(el.style, {
+          left: `${left}px`,
+          top: `${top}px`,
+          width: `${px(x + w) - left}px`,
+          height: `${px(y + h) - top}px`,
+          backgroundPosition: `${-left}px ${-top}px`,
+          borderRadius: `${px(radius)}px`,
+        });
+      };
+      document.querySelectorAll('[data-still]').forEach((el) => {
+        el.style.backgroundImage = still(el.dataset.still);
+      });
+
+      // Rectangles: measured testIDs where the app has them; the rest are
+      // sub-parts of those (bubble / spinner / time under the question).
+      const card = rectOf('1-home', 'support-new-conversation');
+      const chip = rectOf('2-new-conversation', 'support-chat-prime-note');
+      const intro = rectOf('2-new-conversation', 'support-chat-intro');
+      const s1 = rectOf('2-new-conversation', 'support-suggestion-transaction');
+      const s2 = rectOf('2-new-conversation', 'support-suggestion-hardware');
+      const pending = rectOf('3-sending', 'support-pending-message');
+      const reply = rectOf('5-reply', 'support-demo-reply');
+      const suggestions = [
+        s1[0],
+        s1[1],
+        393 - s1[0] * 2,
+        s2[1] + s2[3] - s1[1],
+      ];
+      // MessagePart: bubble, 6 pt gap, a 16 pt row with the spinner or time.
+      const bubbleH = pending[3] - 22;
+      const bubble = [pending[0], pending[1], pending[2], bubbleH];
+      const statusRow = [pending[0], pending[1] + bubbleH + 2, pending[2], 24];
+      const spinnerC = [
+        pending[0] + pending[2] - 14,
+        pending[1] + bubbleH + 14,
+      ];
+      const spinner = [spinnerC[0] - 11, spinnerC[1] - 11, 22, 22];
+      const replyMain = [reply[0], reply[1], reply[2], reply[3] - 18];
+      const replyCaption = [reply[0], reply[1] + reply[3] - 18, reply[2], 18];
+      const title = [64, 70, 265, 42];
+
+      place(document.getElementById('card-cover'), card, 16);
+      place(document.getElementById('card'), card, 16);
+      // Blanks cover what they replace on the page below with 1 pt to spare:
+      // a hairline (the chip's border) can straddle the rectangle's edge.
+      const grow = ([x, y, w, h]) => [x - 1, y - 1, w + 2, h + 2];
+      place(document.getElementById('title-blank'), grow(title));
+      place(document.getElementById('title-new'), title);
+      place(document.getElementById('title-created'), title);
+      place(document.getElementById('intro-blank'), grow(intro));
+      place(document.getElementById('chip'), chip, chip[3] / 2);
+      place(document.getElementById('today'), intro);
+      place(document.getElementById('suggestions-blank'), grow(suggestions));
+      place(document.getElementById('suggestions'), suggestions);
+      place(document.getElementById('question'), bubble, 18);
+      place(document.getElementById('spinner'), spinner, 11);
+      place(document.getElementById('time'), statusRow);
+      place(document.getElementById('reply'), replyMain);
+      place(document.getElementById('reply-caption'), replyCaption);
+
+      // Press highlights: the product's pressed fill ($bgActive) over the
+      // pressed control, drawn in its shape.
+      const pressStyle = (el, [x, y, w, h], radius, offset) =>
+        Object.assign(el.style, {
+          position: 'absolute',
+          left: `${px(x) - px(offset[0])}px`,
+          top: `${px(y) - px(offset[1])}px`,
+          width: `${px(x + w) - px(x)}px`,
+          height: `${px(y + h) - px(y)}px`,
+          borderRadius: `${px(radius)}px`,
+          background: 'rgba(0, 0, 0, 0.06)',
+          opacity: 0,
+        });
+      pressStyle(document.getElementById('card-press'), card, 16, card);
+      pressStyle(
+        document.getElementById('suggestion-press'),
+        s1,
+        s1[3] / 2,
+        suggestions,
+      );
+
+      // Curves from Emil Kowalski's animate skill (no hand-rolled values).
+      const bezier = (x1, y1, x2, y2) => {
+        const a = (p1, p2) => 1 - 3 * p2 + 3 * p1;
+        const b = (p1, p2) => 3 * p2 - 6 * p1;
+        const c = (p1) => 3 * p1;
+        const at = (t, p1, p2) => ((a(p1, p2) * t + b(p1, p2)) * t + c(p1)) * t;
+        const slope = (t, p1, p2) =>
+          3 * a(p1, p2) * t * t + 2 * b(p1, p2) * t + c(p1);
+        return (x) => {
+          if (x <= 0 || x >= 1) return x <= 0 ? 0 : 1;
+          let t = x;
+          for (let i = 0; i < 8; i += 1) {
+            const s = slope(t, x1, x2);
+            if (Math.abs(s) < 1e-6) break;
+            t -= (at(t, x1, x2) - x) / s;
+          }
+          let lo = 0;
+          let hi = 1;
+          for (
+            let i = 0;
+            i < 20 && Math.abs(at(t, x1, x2) - x) > 1e-6;
+            i += 1
+          ) {
+            if (at(t, x1, x2) < x) lo = t;
+            else hi = t;
+            t = (lo + hi) / 2;
+          }
+          return at(t, y1, y2);
+        };
+      };
+      const EASE_OUT = bezier(0.23, 1, 0.32, 1);
+      const EASE_DRAWER = bezier(0.32, 0.72, 0, 1);
+
+      // Beats (seconds). The camera never moves.
+      const T = {
+        tapCard: 2.0,
+        push: 2.25,
+        tapSuggestion: 4.8,
+        send: 4.95,
+        created: 5.75,
+        reply: 7.3,
+        end: 11.1,
+      };
+
+      const tl = gsap.timeline({ paused: true });
+      gsap.set(['#conversation'], { xPercent: 100 });
+      gsap.set(
+        [
+          '#title-created',
+          '#today',
+          '#question',
+          '#spinner',
+          '#time',
+          '#reply',
+          '#reply-caption',
+        ],
+        {
+          opacity: 0,
+        },
+      );
+
+      // 1. Press "Send us a message": the card takes the product's pressed
+      // fill, the same feedback as the suggestion later (no scale: the app
+      // doesn't scale its cards). Pressed 100 ms, let go before the push.
+      tl.to(
+        '#card-press',
+        { opacity: 1, duration: 0.1, ease: EASE_OUT },
+        T.tapCard,
+      );
+      tl.to(
+        '#card-press',
+        { opacity: 0, duration: 0.15, ease: EASE_OUT },
+        T.tapCard + 0.2,
+      );
+
+      // 2. Push: one entrance for the whole page; the Prime chip and the
+      // suggestions ride in with it. Home parallaxes left and dims, as iOS does.
+      tl.to(
+        '#conversation',
+        { xPercent: 0, duration: 0.5, ease: EASE_DRAWER },
+        T.push,
+      );
+      tl.to(
+        '#home',
+        { xPercent: -30, duration: 0.5, ease: EASE_DRAWER },
+        T.push,
+      );
+      tl.to(
+        '#home-dim',
+        { opacity: 0.06, duration: 0.5, ease: EASE_DRAWER },
+        T.push,
+      );
+
+      // 3. Tap the suggestion: pressed fill, then it becomes the sent bubble.
+      tl.to(
+        '#suggestion-press',
+        { opacity: 1, duration: 0.1, ease: EASE_OUT },
+        T.tapSuggestion,
+      );
+      // Leaving: the suggestions fade in place and stop mattering at once
+      // (shorter than the entrance). Entering: the question bubble, the lead,
+      // grows from its corner nearest the composer.
+      tl.to(
+        '#suggestions',
+        { opacity: 0, duration: 0.15, ease: EASE_OUT },
+        T.send,
+      );
+      tl.fromTo(
+        '#question',
+        { opacity: 0, y: 10, scale: 0.96, transformOrigin: '100% 100%' },
+        { opacity: 1, y: 0, scale: 1, duration: 0.28, ease: EASE_OUT },
+        T.send,
+      );
+      tl.to(
+        '#spinner',
+        { opacity: 1, duration: 0.2, ease: EASE_OUT },
+        T.send + 0.08,
+      );
+      // UIActivityIndicator: eight spokes stepping round once a second.
+      tl.to(
+        '#spinner',
+        { rotation: 360 * 2, duration: 2, ease: 'steps(16)' },
+        T.send,
+      );
+
+      // 4. The conversation exists: spinner -> time, Prime chip -> "Today",
+      // the header gains the team avatar. One cause, so together; the chip is
+      // decoration and only fades.
+      const created = T.created;
+      tl.to(
+        '#spinner',
+        { opacity: 0, duration: 0.12, ease: EASE_OUT },
+        created,
+      );
+      tl.to('#time', { opacity: 1, duration: 0.2, ease: EASE_OUT }, created);
+      tl.to('#chip', { opacity: 0, duration: 0.2, ease: EASE_OUT }, created);
+      tl.to('#today', { opacity: 1, duration: 0.2, ease: EASE_OUT }, created);
+      // The title shifts right for the avatar; a 2 pt blur hides the double
+      // image mid-crossfade.
+      tl.to(
+        '#title-new',
+        { opacity: 0, filter: 'blur(2px)', duration: 0.2, ease: EASE_OUT },
+        created,
+      );
+      tl.fromTo(
+        '#title-created',
+        { opacity: 0, filter: 'blur(2px)' },
+        { opacity: 1, filter: 'blur(0px)', duration: 0.24, ease: EASE_OUT },
+        created,
+      );
+
+      // 5. The fixed reply: bubble and avatar rise from the bottom-left (lead),
+      // the author line follows 60 ms later (support).
+      tl.fromTo(
+        '#reply',
+        { opacity: 0, y: 12, scale: 0.97, transformOrigin: '0% 100%' },
+        { opacity: 1, y: 0, scale: 1, duration: 0.3, ease: EASE_OUT },
+        T.reply,
+      );
+      tl.to(
+        '#reply-caption',
+        { opacity: 1, duration: 0.25, ease: EASE_OUT },
+        T.reply + 0.06,
+      );
+
+      // Tap guide: compose.mjs / taps.mjs drawn per frame (radius 14 pt,
+      // white 0.46, ring #A8B3AE 0.28, 0.85 s).
+      const SCREEN = [552, 168];
+      const TAPS = [
+        { at: T.tapCard, x: card[0] + card[2] / 2, y: card[1] + card[3] / 2 },
+        { at: T.tapSuggestion, x: s1[0] + s1[2] / 2, y: s1[1] + s1[3] / 2 },
+      ];
+      const TAP = {
+        radius: 14,
+        opacity: 0.46,
+        ringOpacity: 0.28,
+        duration: 0.85,
+      };
+      const ANIM = {
+        fadeIn: 0.07,
+        pressEnd: 0.18,
+        shrink: 0.08,
+        ringStart: 0.1,
+        ringGrow: 1.15,
+        fadeOut: 0.24,
+      };
+      const smooth = (v) => {
+        const c = Math.min(1, Math.max(0, v));
+        return c * c * (3 - 2 * c);
+      };
+      const ctx = document.getElementById('taps').getContext('2d');
+      // Feather and ring width in output px (taps.mjs works in 3x source px).
+      const srcToOut = 816 / 1179;
+      const drawTaps = (time) => {
+        ctx.clearRect(0, 0, 1920, 1200);
+        for (const tap of TAPS) {
+          const t = time - tap.at;
+          if (t < 0 || t > TAP.duration) continue;
+          const r0src = (TAP.radius * 1179) / 393;
+          const r0 = r0src * srcToOut;
+          const feather = Math.max(1.15, r0src * 0.14) * srcToOut;
+          const ringHalf = Math.max(1.35, r0src * 0.16) * srcToOut;
+          const fadeOutStart = Math.max(0, TAP.duration - ANIM.fadeOut);
+          const env =
+            smooth(t / ANIM.fadeIn) *
+            (1 - smooth((t - fadeOutStart) / (TAP.duration - fadeOutStart)));
+          const coreR = r0 * (1 - ANIM.shrink * smooth(t / ANIM.pressEnd));
+          const u = Math.min(
+            1,
+            Math.max(0, (t - ANIM.ringStart) / (TAP.duration - ANIM.ringStart)),
+          );
+          const ringEase = 1 - (1 - u) * (1 - u);
+          const ringR = coreR + r0 * ANIM.ringGrow * ringEase;
+          const fillA = TAP.opacity * env * (1 - 0.45 * ringEase);
+          const ringA = TAP.ringOpacity * env * (1 - ringEase);
+          const cx = SCREEN[0] + tap.x * K;
+          const cy = SCREEN[1] + tap.y * K;
+          // Ring under the fill, as taps.mjs composites fill over ring.
+          const ring = ctx.createRadialGradient(
+            cx,
+            cy,
+            Math.max(0, ringR - ringHalf),
+            cx,
+            cy,
+            ringR + ringHalf,
+          );
+          ring.addColorStop(0, 'rgba(168,179,174,0)');
+          ring.addColorStop(0.5, `rgba(168,179,174,${ringA})`);
+          ring.addColorStop(1, 'rgba(168,179,174,0)');
+          ctx.fillStyle = ring;
+          ctx.beginPath();
+          ctx.arc(cx, cy, ringR + ringHalf, 0, Math.PI * 2);
+          ctx.fill();
+          const inner = Math.max(0, coreR - feather / 2);
+          const fill = ctx.createRadialGradient(
+            cx,
+            cy,
+            inner,
+            cx,
+            cy,
+            coreR + feather / 2,
+          );
+          fill.addColorStop(0, `rgba(255,255,255,${fillA})`);
+          fill.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = fill;
+          ctx.beginPath();
+          ctx.arc(cx, cy, coreR + feather / 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      };
+      const clock = { t: 0 };
+      tl.to(
+        clock,
+        {
+          t: T.end,
+          duration: T.end,
+          ease: 'none',
+          onUpdate: () => drawTaps(clock.t),
+        },
+        0,
+      );
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines.main = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

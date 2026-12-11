@@ -1,0 +1,6 @@
+node_modules/
+# Simulator stills and their layout come from capture-stills.sh; large files
+# stay out of git.
+assets/
+renders/
+.hyperframes/
