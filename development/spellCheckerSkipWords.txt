@@ -1702,6 +1702,13 @@ panva
 subchannels
 undeposited
 multicall
+lavamoat
+idmap
+ctxm
+inspectable
+napi
+protectable
+chunkweb
 # Prime demo-video toolkit (development/prime-demo)
 ffprobe
 simctl
