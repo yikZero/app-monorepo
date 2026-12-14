@@ -239,6 +239,7 @@ export function TransactionSecurityDemoConfirmSheet({
         ]}
       >
         <Animated.View
+          testID="prime-demo-confirm-sheet"
           style={[
             styles.sheet,
             { height, transform: [{ scale }], transformOrigin: 'bottom' },
