@@ -1,5 +1,13 @@
 # Prime 演示视频验收
 
+## 客服优先 HyperFrames 版：最终交付（2026-12-14）
+
+Yik 选了 HyperFrames 版。修了 5 秒左右问题气泡左端的深色半圆（第二下点击提示叠在气泡上），提示在 4.95 秒气泡开始长出前淡完，其余节奏不变。
+
+- 母版 `output/hyperframes/priority-support/2026-12-14T02-13-16Z/master.mp4`，`export --crf 23` 到 `deliveries/2026-12-14T02-13-21-585Z/`。
+- 交付目录 `output/hyperframes/priority-support/final/`：`prime-feature-priority-support-20261214.mp4` 275,798 字节（H.264 High L5.0、1920×1200、30fps、333 帧 / 11.100 秒、yuv420p tv、BT.709 三项、无音轨、faststart）；`priority_support_poster.png` 160,591 字节（1920×1200 8-bit RGB，上传版第一帧，和现有 `*_poster.png` 同规格）。
+- 文件名照 `primeFeatureIntroUtils.ts` 现有命名：视频 `prime-feature-<id>-<日期>.mp4`，封面 `<id>_poster.png`。视频由 marulong 上传 CDN，这里不传。
+
 ## 客服优先 HyperFrames 版（2026-12-11）
 
 `hyperframes/priority-support/`，hyperframes 0.10.33 + gsap 3.15.0，渲染用 HyperFrames 固定的 chrome-headless-shell 158.0.8127.107。

@@ -508,8 +508,18 @@
       const SCREEN = [552, 168];
       const TAPS = [
         { at: T.tapCard, x: card[0] + card[2] / 2, y: card[1] + card[3] / 2 },
-        { at: T.tapSuggestion, x: s1[0] + s1[2] / 2, y: s1[1] + s1[3] / 2 },
+        // The question bubble grows over this spot from T.send; a guide still
+        // on screen then reads as a dark half-disc on its left end, so this
+        // one is gone by the time the bubble starts to move.
+        {
+          at: T.tapSuggestion,
+          clearBy: T.send,
+          x: s1[0] + s1[2] / 2,
+          y: s1[1] + s1[3] / 2,
+        },
       ];
+      // How long a cut-short guide takes to fade out before its clearBy.
+      const TAP_CLEAR = 0.1;
       const TAP = {
         radius: 14,
         opacity: 0.46,
@@ -543,7 +553,10 @@
           const fadeOutStart = Math.max(0, TAP.duration - ANIM.fadeOut);
           const env =
             smooth(t / ANIM.fadeIn) *
-            (1 - smooth((t - fadeOutStart) / (TAP.duration - fadeOutStart)));
+            (1 - smooth((t - fadeOutStart) / (TAP.duration - fadeOutStart))) *
+            (tap.clearBy === undefined
+              ? 1
+              : 1 - smooth((time - (tap.clearBy - TAP_CLEAR)) / TAP_CLEAR));
           const coreR = r0 * (1 - ANIM.shrink * smooth(t / ANIM.pressEnd));
           const u = Math.min(
             1,
