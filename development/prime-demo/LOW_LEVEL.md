@@ -1,5 +1,7 @@
 # 低层命令与排查
 
+> Legacy：这里是模拟器实录流程（`demo.mjs record / render / replay`），只用来复现以前这样做的视频。新视频和重做用 HyperFrames，见 [HYPERFRAMES.md](HYPERFRAMES.md)。
+
 日常用 [README](README.md) 里的 `demo.mjs`。这里记录它内部调用的各层，排查或单独跑某一层时用。
 
 流程：固定演示数据 → Detox 点击真实 iOS 组件 → `simctl recordVideo` 录屏 → FFmpeg 合成渐变、手机框、镜头和点击提示 → MP4。演示不创建钱包、不签名、不发送交易。

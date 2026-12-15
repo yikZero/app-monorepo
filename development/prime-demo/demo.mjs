@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// cspell:words hyperframes HYPERFRAMES
 /**
  * Feature CLI for local Prime demo capture/render/replay.
  * Position: <command> [feature-id|render-dir] then flags.
@@ -54,7 +55,14 @@ function printUsage() {
 Usage:
   node development/prime-demo/demo.mjs <command> [target] [options]
 
-Commands:
+Videos are made with HyperFrames (HYPERFRAMES.md): simulator stills plus a
+timeline built from the product's own motion.
+  new <feature-id>             New video folder hyperframes/<feature-id>/ from the template
+  hf <command> <feature-id> ...
+                               hyperframes/_shared/hf.mjs: capture, sync, check, snapshot,
+                               render, export, final (run "hf" alone for its usage)
+
+Legacy (recorded takes; only to reproduce videos made this way):
   list                         List features under features/
   check <feature-id>           Read-only preflight; print resolved paths
   record <feature-id>          Native capture + compose (does not reuse services)
@@ -728,7 +736,26 @@ function buildIosCommand(options) {
   }
 }
 
+// `new` and `hf` belong to hyperframes/_shared/hf.mjs, with its own options.
+function runHyperFrames(args) {
+  const result = spawnSync(
+    process.execPath,
+    [path.join(SCRIPT_DIR, 'hyperframes/_shared/hf.mjs'), ...args],
+    { stdio: 'inherit' },
+  );
+  process.exit(result.status ?? 1);
+}
+
 async function main() {
+  const [first, ...rest] = process.argv.slice(2);
+  if (first === 'new') {
+    runHyperFrames(['new', ...rest]);
+    return;
+  }
+  if (first === 'hf') {
+    runHyperFrames(rest);
+    return;
+  }
   let options;
   try {
     options = parseDemoArgs(process.argv.slice(2));

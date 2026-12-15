@@ -1,5 +1,15 @@
 # Prime 演示视频验收
 
+## HyperFrames 公共层和分支收拢（2026-12-15）
+
+- 分支：`yikzero/prime-video-priority-support`、`yikzero/prime-video-transaction-security-check` 用 `--no-ff` 签名 merge 回 `yikzero/prime-video-kit`，再 merge 2026-12-15 的 `upstream/x`（带进 iOS 小组件的 Swift 改动；`doctor record` 显示 `.app` 与 Podfile.lock 仍一致，没重建）。
+- 公共层 `hyperframes/_shared/`：`hf.mjs`、`capture.sh`、`measure.mjs`、`stage.css`、`stage.js`、`motion.js`、`taps.js`、`beam.js`、`hyperframes.json`、`template/`；依赖只装在 `hyperframes/`（hyperframes 0.10.33、gsap 3.15.0）。每个视频目录只剩 `capture.sh` 和 `index.html`。
+- 试过两种不复制的接法，都不行：视频页面用 `../_shared/` 引用时，`render -c` 只是碰巧把路径夹回根目录，`check` 报 `invalid_parent_traversal_in_asset_path`，单文件 `snapshot` 加载不到脚本；符号链接按真实路径算在项目外，脚本被排除。所以运行前把 `_shared` 和 GSAP 复制进视频的 `lib/`。
+- 重渲染比对：两个视频经公共层重新渲染，和交付用的母版（`transaction-security-check/2026-12-14T04-45-29Z/master.mp4`、`priority-support/2026-12-14T02-13-16Z/master.mp4`）逐帧比，375/375、333/333 帧全部相同（SSIM 1.00000、PSNR inf），MP4 字节也一致。
+- 截图公共层：在新合的 x 上用 `hf capture` 重截两个视频。交易安全检查 50 秒，三张与原图逐像素相同、两张 PSNR 104 / 114 dB，layout.js 相同；客服优先 138 秒，五张逐像素相同，layout.js 只有视口外的帮助中心条目不同（raw 快照给出完整尺寸，原来的普通快照裁到可见区），时间线用到的 7 个位置不变。用重截的图渲染，两个视频仍和母版逐帧相同。之后 assets 换回原图，与母版对应。截图结束后两个端口都释放。
+- 模板：`demo.mjs new` 生成的目录放一张图后 `hf check` 0 error（只有「画面没动」的提示），`hf snapshot` 出图正常。
+- 视频清单 `VIDEOS.md`：10 个视频，8 个旧视频里 7 个标「可能过时」、1 个「看起来一致」（Bulk copy addresses），依据是画面文案和 `en_US.json` 对照、相关目录在视频日期后的提交；没有在 App 里逐页截图对照。
+
 ## 交易安全检查 HyperFrames 版：最终交付（2026-12-15）
 
 分支 `yikzero/prime-video-transaction-security-check`：`prime-video-kit` 合入 `upstream/x`（含 #15129，新版确认页成为默认）和 `prime-video-priority-support`。做法和节奏见 `hyperframes/transaction-security-check/README.md`。Yik 看过 12-14 的预览，节奏不改。

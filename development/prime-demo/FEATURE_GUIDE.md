@@ -1,5 +1,7 @@
 # feature 配置说明
 
+> Legacy：这里是模拟器实录流程（`demo.mjs record / render / replay`），只用来复现以前这样做的视频。新视频和重做用 HyperFrames，见 [HYPERFRAMES.md](HYPERFRAMES.md)。
+
 一个 feature 目录对应一条演示视频。内容和节奏放在这里，共用的设备构图放在 `presets/`。新页面流程先按 [NEW_VIDEO.md](NEW_VIDEO.md) 写 App 场景；同一套页面换数据或节奏只需复制 feature 目录。
 
 ## 文件

@@ -1,33 +1,8 @@
-// The tap guide and the curves, as in the priority-support composition:
-// compose.mjs / taps.mjs drawn per frame (radius 14 pt, white 0.46, ring
-// #A8B3AE 0.28, 0.85 s), and cubic-bezier easings solved per frame.
+// The tap guide, as compose.mjs / taps.mjs draw it on recorded takes, drawn
+// per frame on the #taps canvas: radius 14 pt, white 0.46, ring #A8B3AE 0.28,
+// 0.85 s; fade in 0.07, press shrink 8 % by 0.18, ring grows 1.15x from 0.1,
+// fade out over the last 0.24. Do not change it per video.
 (function () {
-  globalThis.cubicBezier = function cubicBezier(x1, y1, x2, y2) {
-    const a = (p1, p2) => 1 - 3 * p2 + 3 * p1;
-    const b = (p1, p2) => 3 * p2 - 6 * p1;
-    const c = (p1) => 3 * p1;
-    const at = (t, p1, p2) => ((a(p1, p2) * t + b(p1, p2)) * t + c(p1)) * t;
-    const slope = (t, p1, p2) =>
-      3 * a(p1, p2) * t * t + 2 * b(p1, p2) * t + c(p1);
-    return (x) => {
-      if (x <= 0 || x >= 1) return x <= 0 ? 0 : 1;
-      let t = x;
-      for (let i = 0; i < 8; i += 1) {
-        const s = slope(t, x1, x2);
-        if (Math.abs(s) < 1e-6) break;
-        t -= (at(t, x1, x2) - x) / s;
-      }
-      let lo = 0;
-      let hi = 1;
-      for (let i = 0; i < 20 && Math.abs(at(t, x1, x2) - x) > 1e-6; i += 1) {
-        if (at(t, x1, x2) < x) lo = t;
-        else hi = t;
-        t = (lo + hi) / 2;
-      }
-      return at(t, y1, y2);
-    };
-  };
-
   const TAP = { radius: 14, opacity: 0.46, ringOpacity: 0.28, duration: 0.85 };
   const ANIM = {
     fadeIn: 0.07,

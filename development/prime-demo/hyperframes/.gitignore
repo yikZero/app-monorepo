@@ -1,0 +1,13 @@
+# One install for every video (package.json / package-lock.json here).
+node_modules/
+# Per video, generated: stills and their layout from capture.sh (large, out
+# of git), lib/ and hyperframes.json copied in by _shared/hf.mjs, and
+# HyperFrames' own output.
+*/assets/
+*/lib/
+*/hyperframes.json
+*/renders/
+*/.hyperframes/
+!_shared/
+!_shared/hyperframes.json
+.hyperframes/

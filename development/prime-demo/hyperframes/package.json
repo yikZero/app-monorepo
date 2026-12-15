@@ -1,8 +1,8 @@
 {
-  "name": "prime-demo-hyperframes-priority-support",
+  "name": "prime-demo-hyperframes",
   "private": true,
   "type": "module",
-  "description": "Prime priority-support demo composed with HyperFrames from simulator stills (local CLI only).",
+  "description": "Prime benefit demo videos composed with HyperFrames from simulator stills (local CLI only).",
   "scripts": {
     "check": "hyperframes check",
     "render": "hyperframes render --fps 30 --quality delivery"

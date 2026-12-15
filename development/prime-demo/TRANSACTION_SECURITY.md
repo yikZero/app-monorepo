@@ -2,7 +2,7 @@
 
 这条视频对应 Prime 的 Transaction security check 权益。2026-12-11 起演示的是 x 上的新版确认页（SignGuard，[#15046](https://github.com/OneKeyHQ/app-monorepo/pull/15046)）：真实 iOS WebView 发起请求，确认 sheet 里是产品的 `MessageConfirm` 整页，包括 SignGuard 检查按钮、风险卡片、Transaction security check 详情页和底部按钮。
 
-2026-12-14 起交付的是 HyperFrames 版（[hyperframes/transaction-security-check](hyperframes/transaction-security-check/README.md)）：同一个场景和 fixture 截五张静态图，按产品的动画常量合成，加了「检查范围」（依次提亮站点行和风险行）、结尾返回确认页，详情页完整停 3.45 秒。下面两个录屏版本留作对照和备用。
+2026-12-14 起交付的是 HyperFrames 版（`hyperframes/transaction-security-check/`，见下面「HyperFrames 版」和 [HYPERFRAMES.md](HYPERFRAMES.md)）：同一个场景和 fixture 截五张静态图，按产品的动画常量合成，加了「检查范围」（依次提亮站点行和风险行）、结尾返回确认页，详情页完整停 3.45 秒。下面两个录屏版本留作对照和备用。
 
 同一套 fixture 和 `capture.steps` 出两个版本，构图都用 `presets/prime-393x852.json`：
 
@@ -12,6 +12,66 @@
 | `transaction-security-check-full`（全高版） | `capture.viewport: full`：完整 393×852 真实布局，确认 sheet 是和 App 相同选项的原生 form sheet，dApp 带浏览器底栏 | 点 Claim 后 0.4 秒起步、1.0 秒 `smootherstep` 下移到 246 设计像素（上限），停在那里到结尾 |
 
 全高版的 `feature.json` 只写 `extends: ../transaction-security-check/feature.json` 和与之不同的 `camera`、`capture.viewport`，其余（fixture、taps、步骤、停留）都从上方视角版继承，改一处两版同时生效。全高版到 246 之后，结果卡片、底部按钮和详情页都在可见区里：详情页 sheet 比确认页矮，底边仍在屏幕底，往回移会切掉详情下半部分，所以结尾不回移。
+
+## HyperFrames 版（当前交付）
+
+```sh
+node development/prime-demo/demo.mjs hf capture transaction-security-check   # 约 50 秒
+node development/prime-demo/demo.mjs hf render transaction-security-check
+node development/prime-demo/demo.mjs hf export transaction-security-check
+```
+
+`export` 自带的 `poster.png` 是第一帧（dApp 页）。这条片子的封面按 Yik 的要求取结果卡片完整出现的第 135 帧（4.5 秒），从上传版里取：
+
+```sh
+node development/prime-demo/demo.mjs hf final transaction-security-check --date 20261214 --poster-frame 135
+```
+
+权益页播放时封面在 220 ms 内淡出、露出视频第一帧，所以起播时会从卡片淡到 dApp 页。
+
+
+### 截图
+
+`capture.sh` 跑的是 `demo.mjs record transaction-security-check` 的同一个场景（viewport `top`，自绘浮动 sheet），和录屏有两处不同：
+
+- 启动参数 `-primeDemoStills YES`：演示 Metro 把 `SignGuardFooter` 引用的流光组件换成 `apps/mobile/prime-demo/stubs/signGuardBorderBeam.tsx`，带这个参数时不画流光，检查中的按钮截出来是干净的灰底。不带参数（录屏）时原样渲染产品组件。
+- 检查时长 `scanDelayMs` 设为 9 秒，够截下检查中的状态。产品在 10 秒时放弃检查（`useTransactionSecurityCheck` 的超时），显示「Transaction security check incomplete」，所以不能再长。
+
+截图走 agent-device（`--pixel-density 3`）。别的会话占着这台模拟器的状态栏时，agent-device 会先等它释放，检查中的状态可能等没了，脚本会报错退出。
+
+| 文件         | 状态                                                                                     |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| `1-dapp`     | dApp 页，Claim 按钮                                                                      |
+| `2-checking` | 确认 sheet，SignGuard 按钮检查中（无流光）                                               |
+| `3-result`   | 结果卡片：风险行、站点行、Proceed at my own risk、Confirm / Reject；页头站点名前多了标记 |
+| `4-details`  | Transaction security check 详情页，sheet 变矮                                            |
+| `5-back`     | 返回后的确认页（和 `3-result` 的 PSNR 62.8 dB）                                          |
+
+`measure.mjs signguard` 写 `layout.js`（pt）：页头站点名、sheet 顶边、返回键、Claim 来自 agent-device 快照；SignGuard 的页脚（按钮、卡片、结果行）不在无障碍树里，从像素量：按钮是 #f0f0f0 的胶囊，卡片是 1 px 的 borderSubdued 描边（亮度 224），结果行按有墨迹的像素行分组（同一条结果里行距 9–10 pt，两条之间 16 pt 以上）。UI 变了重截即可。
+
+### 合成
+
+`index.html` 只有这个视频的图层和节拍；sheet 弹出 / 变高、卡片长出、推入 / 返回、流光、点击提示都在公共层（`lib/motion.js`、`lib/beam.js`、`lib/taps.js`）。sheet 里的一切按 (393−16)/393 缩放，坐标都用画面上的实际位置。
+
+- sheet：dApp 静图 + 20% 黑遮罩在下；sheet 自带白底，每一页只裁 sheet 那一块（8 pt 内缩、到 509 pt），四角是 48 pt 的圆，比 iOS 38 pt 的连续圆角略靠里，页面跟着 sheet 顶边移动时不会把截图里 sheet 外的灰底带进来。
+- 流光：产品 Web 版的画法（`SignGuardBorderBeam.tsx`），颜色、窗口、线宽取自 `signGuardBeam.ts`；光晕按手机原生版画（12 pt 描边加 blur 5，Web 版用叠描边近似只是因为 Safari 不支持 canvas filter），淡入淡出用原生的 `bezier(0.25, 0.1, 0.25, 1)`。和真机录屏的对比见 VALIDATION.md。
+- 卡片长出：产品 `SURFACE` 的白底、发丝描边和两层阴影，从按钮的位置和大小长到卡片（`signGuardCard.ts` GROW），上面一层按钮灰在 210 ms 里变淡；按钮上的标志 120 ms 上移 6 pt 淡出；卡片内容（取自 `3-result`）175 ms 后上移 6 pt 淡入。
+- 检查范围：结果出来后先提亮站点行，再提亮风险行，用的是结果行自己的 hover 样式（`$bgHover`，圆角 20）。按下风险行是整行 0.6 透明度（产品的 `pressStyle`）；按下返回键是 `$bgActive`。
+- 推入和返回（`SignGuardPush.tsx`）：sheet 顶边按 `ConfirmSheet` 的曲线 300 ms 移到新高度，两页都跟着顶边走。推入时详情上升 16 pt、140 ms 淡入，确认页 100 ms 淡出；返回时详情下沉 8 pt、两页 140 ms 交叉。交叉的约 3 帧里两页文字重叠，这是产品本身的样子。
+
+镜头全程不动。节奏（秒）：
+
+| 秒        | 动作                                                     |
+| --------- | -------------------------------------------------------- |
+| 0–1.2     | dApp 页                                                  |
+| 1.2       | 点 Claim（提示在 sheet 滑到点击位置前淡完）              |
+| 1.5       | sheet 420 ms 滑入，流光 600 ms 淡入、1.96 秒一圈         |
+| 3.6       | 检查结束：流光 160 ms 淡出，卡片长出，页头站点名出现标记 |
+| 5.0 / 5.8 | 提亮站点行 / 风险行，各 200 ms                           |
+| 6.6       | 按下风险行                                               |
+| 6.75      | 推入详情页，7.05 起完整停 3.45 秒                        |
+| 10.5      | 按下返回                                                 |
+| 10.65     | 回到确认页，停到 12.5                                    |
 
 ## 演示内容
 
@@ -67,7 +127,7 @@ dApp 页面（`dapp/index.html`）是白底单屏：品牌标记、奖励金额�
 
 风险重点是 spender 的恶意活动和盗币行为，不能把无限授权本身等同于恶意。选材依据和其他适合演示的场景见 [Blockaid 风险示例](BLOCKAID_EXAMPLES.md)。官方案例中的 EIP-2612 Permit 与本场景的 Permit2 是不同协议；这里复用的是风险故事，数据仍为合成 fixture。
 
-## 重录和微调
+## 重录和微调（legacy 实录）
 
 在仓库根目录执行：
 
@@ -95,7 +155,7 @@ node development/prime-demo/demo.mjs render transaction-security-check --take la
 
 ## 权益页视频节奏
 
-HyperFrames 版的节奏（2026-12-14 交付，12.5 秒）：dApp 1.2 秒后点 Claim，sheet 0.3 秒后滑入；检查 2.1 秒；结果卡片停约 1 秒，再依次提亮站点行、风险行各 0.8 秒；点风险行进详情，详情完整停 3.45 秒；点返回，确认页停 1.5 秒到结尾。逐秒见 [README](hyperframes/transaction-security-check/README.md)。
+HyperFrames 版的节奏（2026-12-14 交付，12.5 秒）：dApp 1.2 秒后点 Claim，sheet 0.3 秒后滑入；检查 2.1 秒；结果卡片停约 1 秒，再依次提亮站点行、风险行各 0.8 秒；点风险行进详情，详情完整停 3.45 秒；点返回，确认页停 1.5 秒到结尾。逐秒见下面「HyperFrames 版」。
 
 录屏版新版确认页的节奏（2026-12-11 定稿录制）：dApp 首屏停 1.2 秒后点 Claim；`scanDelayMs` 1600ms 让 SignGuard 扫光看得见；结果出现后停 3.5 秒再点风险行；详情页从点击起录 3 秒（`endCushionSeconds`），再加 1.5 秒静帧（`compose.holdSeconds`），详情可读约 4 秒、只有这一段。两版成片都是 10.267 秒。
 

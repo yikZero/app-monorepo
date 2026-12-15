@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1200" />
+    <!-- lib/ is ../_shared plus GSAP, copied in by `hf.mjs` before each run. -->
+    <link rel="stylesheet" href="lib/stage.css" />
+    <script src="lib/gsap.min.js"></script>
+    <script src="lib/stage.js"></script>
+    <script src="lib/motion.js"></script>
+    <script src="lib/taps.js"></script>
+    <!-- Add lib/beam.js for SignGuard's checking light. -->
+    <!-- Written by capture.sh (measure.mjs): where things sit, in pt. -->
+    <script src="assets/layout.js"></script>
+    <style>
+      /* This video's own layers. Everything on screen is a still's pixels
+         (.full, .sprite) or a flat fill standing for the product's own
+         pressed / hover / blank look (.fill); never hand-drawn UI. */
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="6"
+      data-width="1920"
+      data-height="1200"
+    >
+      <div class="phone-stroke" data-layout-allow-overflow></div>
+      <div class="phone-body" data-layout-allow-overflow></div>
+      <div id="screen" data-layout-allow-overflow>
+        <div class="full" data-still="1-start"></div>
+        <div id="island"></div>
+      </div>
+      <canvas id="taps" width="1920" height="1200"></canvas>
+    </div>
+    <script>
+      // __FEATURE_ID__
+      const L = globalThis.PRIME_LAYOUT;
+      if (!L) throw new Error('assets/layout.js missing; run hf.mjs capture');
+      const { K, SCREEN, centerOf } = PrimeStage;
+      const { CURVES, seg } = PrimeMotion;
+      PrimeStage.loadStills();
+
+      // Beats (seconds). The camera never moves; one entrance per container;
+      // durations and curves come from the product (lib/motion.js).
+      const T = {
+        tap: 1.2,
+        end: 6,
+      };
+
+      const drawTaps = createTapGuide({
+        canvas: document.getElementById('taps'),
+        screen: SCREEN,
+        k: K,
+        taps: [],
+      });
+
+      const render = (t) => {
+        drawTaps(t);
+      };
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines.main = PrimeStage.mount({
+        end: T.end,
+        onFrame: render,
+      });
+    </script>
+  </body>
+</html>

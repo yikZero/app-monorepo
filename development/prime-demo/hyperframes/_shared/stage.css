@@ -1,0 +1,91 @@
+/* The stage every Prime benefit video shares: presets/prime-393x852.json at
+   outputScale 3. Gradient #39DB00 -> #00C9A5, phone at x 176 / y 48 (pt of
+   the 640 x 400 canvas), 288 wide, bezel 8, radius 43, a 4 pt stroke of 20 %
+   black. Do not change it per video. */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+html,
+body {
+  width: 1920px;
+  height: 1200px;
+  overflow: hidden;
+  background: #000;
+}
+#root {
+  position: relative;
+  width: 1920px;
+  height: 1200px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #39db00 0%, #00c9a5 100%);
+}
+.phone-stroke {
+  position: absolute;
+  left: 516px;
+  top: 132px;
+  width: 888px;
+  height: 1400px;
+  border-radius: 141px;
+  background: rgba(0, 0, 0, 0.2);
+}
+.phone-body {
+  position: absolute;
+  left: 528px;
+  top: 144px;
+  width: 864px;
+  height: 1400px;
+  border-radius: 129px;
+  background: #000;
+}
+/* The 393 pt screen in the 816 px aperture (2.0763 px/pt), laid out in whole
+   output pixels so sprites cut from a still land on the pixels of the still
+   under them, with no seams at their edges. */
+#screen {
+  position: absolute;
+  left: 552px;
+  top: 168px;
+  width: 816px;
+  height: 1771px;
+  border-radius: 105px 105px 0 0;
+  overflow: hidden;
+  background: #fff;
+}
+/* A whole still (.full) or an empty full-screen layer (.layer). */
+.full,
+.layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 816px;
+  height: 1771px;
+}
+/* A still's own pixels, cut out where they are (PrimeStage.place). */
+.full,
+.sprite {
+  background-repeat: no-repeat;
+  background-size: 816px auto;
+}
+.sprite,
+.fill {
+  position: absolute;
+}
+/* Simulator stills leave out the Dynamic Island the recorded take shows;
+   measured on the iOS master (125 x 37 pt, 11.6 pt from the top). */
+#island {
+  position: absolute;
+  left: 279px;
+  top: 24px;
+  width: 258px;
+  height: 76px;
+  border-radius: 38px;
+  background: #000;
+}
+#taps {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1200px;
+}

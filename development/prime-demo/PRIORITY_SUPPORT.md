@@ -36,7 +36,7 @@
 
 Prime 状态由场景写进 `primePersistAtom`（已登录、订阅有效），`useSupportIsPrime` 照常读它。客服身份中性：名字 "OneKey Support"，头像是 OneKey 标志（`assets/onekey-support.png`，由 `components/svg/illus/logo-circular.svg` 转成绿底黑标），没有真实员工的名字和照片。固定回复只说优先处理，不含时效。
 
-## 重录
+## 重录（legacy 实录）
 
 ```sh
 node development/prime-demo/demo.mjs check priority-support
@@ -46,6 +46,47 @@ node development/prime-demo/demo.mjs render priority-support --take latest
 
 只改了 JS，不用 `build-ios`（#15142 没有改原生依赖，`doctor record` 显示 `.app` 与 Podfile.lock 一致）。回复出现后画面静止，simctl 原片在最后一次画面变化处结束，所以回复的阅读时间靠 `compose.holdSeconds`（3.5 秒），`endCushionSeconds` 只决定录制多等多久。改回复文案后先在模拟器上量一下：回复底边要在输入框（y 439）之上，四行以内。
 
-## HyperFrames 版
+## HyperFrames 版（当前交付）
 
-同一条视频的另一种做法在 `hyperframes/priority-support/`：模拟器截五张固定数据静态图，用 HyperFrames（HTML + GSAP，本地 CLI）拆图层做动画。截图、合成、渲染步骤和镜头节奏见那里的 README。
+`hyperframes/priority-support/`：`capture.sh`（五个状态）和 `index.html`（时间线），流程和公共层见 [HYPERFRAMES.md](HYPERFRAMES.md)。2026-12-14 交付 `prime-feature-priority-support-20261214.mp4`，已在 x 的 `primeFeatureIntroUtils.ts` 里。
+
+```sh
+node development/prime-demo/demo.mjs hf capture priority-support     # 约 2.5 分钟（发送、回复各拉长到 60 秒）
+node development/prime-demo/demo.mjs hf render priority-support
+```
+
+### 截图
+
+`capture.sh` 跑的是 iOS 版同一个场景（viewport `top`，演示版对话页），只把 fixture 的发送和回复延迟拉长到 60 秒，让「发送中」「已发出」两个中间状态停得住。五张图：
+
+| 文件                 | 状态                                                 |
+| -------------------- | ---------------------------------------------------- |
+| `1-home`             | 客服首页，卡片第二行 Prime · Priority support        |
+| `2-new-conversation` | 新对话：Prime 胶囊 + 两个建议问题                    |
+| `3-sending`          | 问题气泡 + 转圈，胶囊还在                            |
+| `4-sent`             | 会话建立：胶囊换成 Today，标题栏出现头像，时间 09:41 |
+| `5-reply`            | 固定回复                                             |
+
+`layout.js` 是每张图对应的 agent-device 快照里 `support-*` testID 的位置（pt，`measure.mjs ids`），合成时按它切图层；UI 变了重截即可，坐标不用手改。
+
+### 合成
+
+构图、整像素排版、灵动岛和点击提示都在公共层（`lib/stage.css`、`lib/stage.js`、`lib/taps.js`，见 HYPERFRAMES.md）。这个视频自己的：页面 sheet 在状态栏下（59 pt），裁成 48 pt 圆角；每张截图带 sheet 的圆角，推入的页面不能带，所以四角用 `.corner` 盖白。
+
+第二下点击（建议问题）带 `clearBy: T.send`，在问题气泡开始长出前 0.1 秒内淡完：问题气泡就长在点击位置上，提示留着会在气泡左端显成一个深色半圆。
+
+镜头全程不动。节奏：
+
+| 秒        | 动作                                                       | 角色                                         | 时长 / 曲线                                    |
+| --------- | ---------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------- |
+| 0–2.0     | 首页                                                       | 静止                                         | —                                              |
+| 2.0       | 卡片按下：产品的按压底色                                   | 反馈                                         | 100 ms 按下，150 ms 松开，ease-out             |
+| 2.25      | 对话页从右推入，首页左移 30% 并压暗                        | 主角（整页一次入场，胶囊和建议问题随页进来） | 500 ms，iOS drawer 曲线                        |
+| 4.8       | 建议问题按下                                               | 反馈                                         | 100 ms                                         |
+| 4.95      | 建议问题原地淡出；问题气泡从右下角长出，转圈跟着出现       | 气泡主角，建议问题退场更短                   | 气泡 280 ms（y 10 → 0，0.96 → 1），退场 150 ms |
+| 4.95–5.75 | 转圈按 iOS 的八辐步进转                                    | —                                            | steps                                          |
+| 5.75      | 会话建立：转圈 → 09:41，Prime 胶囊 → Today，标题栏出现头像 | 同一个原因，一起变；胶囊是装饰，只淡入淡出   | 120–240 ms；标题交叉淡化加 2 px 模糊盖住重影   |
+| 7.3       | 回复气泡和头像从左下升起，署名晚 60 ms 跟上                | 回复主角，署名配角                           | 300 ms（y 12 → 0，0.97 → 1）/ 250 ms           |
+| 7.6–11.1  | 停在回复上                                                 | 静止                                         | —                                              |
+
+曲线用 Emil Kowalski `animate` 技能给的值：入场 `cubic-bezier(0.23, 1, 0.32, 1)`，推页 `cubic-bezier(0.32, 0.72, 0, 1)`。

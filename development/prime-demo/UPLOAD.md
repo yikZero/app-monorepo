@@ -17,6 +17,17 @@
 
 ## 日常导出
 
+HyperFrames 视频用 `hf export`（同一个 `demo.mjs export`，CRF 23）和 `hf final`（按 App 的命名放进 `final/`，封面取 `--poster-frame` 指定的一帧，打 zip）：
+
+```sh
+node development/prime-demo/demo.mjs hf export <feature-id>
+node development/prime-demo/demo.mjs hf final <feature-id> --date <master 日期 YYYYMMDD> --poster-frame <帧号>
+```
+
+zip 里只有 mp4，交运维（marulong）上传 CDN；封面打包在 App 里（`packages/kit/assets/prime/<id>_poster.png`），和改文件名日期一起另开 PR。
+
+以下是底层的导出命令：
+
 使用同一个入口，将明确认可的合成 MP4 导出为上传包：
 
 ```sh
