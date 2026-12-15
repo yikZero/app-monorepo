@@ -26,6 +26,10 @@ pids=()
 cleanup() {
   agent-device close --session "$SESSION" >/dev/null 2>&1 || true
   for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+  # yarn leaves Metro's node behind; both ports were free when this started.
+  for port in "$METRO_PORT" "$FIXTURE_PORT"; do
+    lsof -tiTCP:"$port" -sTCP:LISTEN | xargs kill 2>/dev/null || true
+  done
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -87,24 +91,6 @@ curl -sf -X POST -d '{"action":"start"}' \
 screenshot() {
   timeout 90 agent-device screenshot "$1" --pixel-density 3 --no-stabilize \
     --session "$SESSION" >/dev/null
-}
-shot() {
-  timeout 15 xcrun simctl io "$UDID" screenshot "$1" >/dev/null 2>&1 ||
-    timeout 60 agent-device screenshot "$1" --pixel-density 3 --no-stabilize \
-      --session "$SESSION" >/dev/null
-}
-shot() {
-  # --no-stabilize: the spinner never lets the UI go quiet, and the
-  # stabilizing wait would outlast the "sending" state.
-  timeout 60 agent-device screenshot "$1" --pixel-density 3 --no-stabilize \
-    --session "$SESSION" >/dev/null
-}
-shot() {
-  for _ in 1 2 3; do
-    timeout 20 xcrun simctl io "$UDID" screenshot "$1" >/dev/null 2>&1 && return 0
-  done
-  echo "screenshot failed: $1" >&2
-  return 1
 }
 shot() {
   screenshot "$OUT/$1.png"

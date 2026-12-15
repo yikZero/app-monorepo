@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1200" />
+    <!-- Local, version-locked GSAP (package-lock.json); no CDN at render time. -->
+    <script src="node_modules/gsap/dist/gsap.min.js"></script>
+    <!-- Written by capture-stills.sh (measure.mjs): where things sit, in pt. -->
+    <script src="assets/layout.js"></script>
+    <script src="taps.js"></script>
+    <script src="beam.js"></script>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1200px;
+        overflow: hidden;
+        background: #000;
+      }
+      /* presets/prime-393x852.json at outputScale 3. */
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1200px;
+        overflow: hidden;
+        background: linear-gradient(180deg, #39db00 0%, #00c9a5 100%);
+      }
+      .phone-stroke {
+        position: absolute;
+        left: 516px;
+        top: 132px;
+        width: 888px;
+        height: 1400px;
+        border-radius: 141px;
+        background: rgba(0, 0, 0, 0.2);
+      }
+      .phone-body {
+        position: absolute;
+        left: 528px;
+        top: 144px;
+        width: 864px;
+        height: 1400px;
+        border-radius: 129px;
+        background: #000;
+      }
+      /* The 393 pt screen in the 816 px aperture (2.0763 px/pt), laid out in
+         whole output pixels so sprites land on the pixels of the still under
+         them. */
+      #screen {
+        position: absolute;
+        left: 552px;
+        top: 168px;
+        width: 816px;
+        height: 1771px;
+        border-radius: 105px 105px 0 0;
+        overflow: hidden;
+        background: #fff;
+      }
+      .full,
+      .layer {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 816px;
+        height: 1771px;
+      }
+      .full,
+      .sprite {
+        background-repeat: no-repeat;
+        background-size: 816px auto;
+      }
+      .sprite,
+      .fill {
+        position: absolute;
+      }
+      #dim {
+        background: #000;
+        opacity: 0;
+      }
+      /* The sheet's own white, which its pages fade over. */
+      #sheet-white {
+        background: #fff;
+      }
+      #surface {
+        position: absolute;
+        overflow: hidden;
+        background: #fff;
+        border-style: solid;
+        border-color: rgba(0, 0, 0, 0.122);
+      }
+      #skin {
+        position: absolute;
+        inset: 0;
+        background: #f0f0f0;
+      }
+      /* Simulator stills leave out the Dynamic Island the recorded take shows;
+         measured on the iOS master (125 x 37 pt, 11.6 pt from the top). */
+      #island {
+        position: absolute;
+        left: 279px;
+        top: 24px;
+        width: 258px;
+        height: 76px;
+        border-radius: 38px;
+        background: #000;
+      }
+      #taps {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1920px;
+        height: 1200px;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="12.5"
+      data-width="1920"
+      data-height="1200"
+    >
+      <div class="phone-stroke" data-layout-allow-overflow></div>
+      <div class="phone-body" data-layout-allow-overflow></div>
+      <div id="screen" data-layout-allow-overflow>
+        <!-- The dApp and the dim over it stay put; the sheet comes over them. -->
+        <div class="full" data-still="1-dapp"></div>
+        <div id="dim" class="layer"></div>
+        <div id="sheet" class="layer">
+          <div id="sheet-white" class="layer"></div>
+          <div id="request" class="layer">
+            <div id="request-page" class="sprite" data-still="2-checking"></div>
+            <div id="surface"><div id="skin"></div></div>
+            <div id="logo" class="sprite" data-still="2-checking"></div>
+            <canvas id="beam" class="sprite"></canvas>
+            <div id="card" class="sprite" data-still="3-result"></div>
+            <div id="header" class="sprite" data-still="3-result"></div>
+            <div id="hl-site" class="fill"></div>
+            <div id="hl-prime" class="fill"></div>
+            <div id="press-prime" class="fill"></div>
+          </div>
+          <div id="details" class="layer">
+            <div id="details-page" class="sprite" data-still="4-details"></div>
+            <div id="press-back" class="fill"></div>
+          </div>
+        </div>
+        <div id="island"></div>
+      </div>
+      <canvas id="taps" width="1920" height="1200"></canvas>
+    </div>
+    <script>
+      const L = window.PRIME_LAYOUT;
+      if (!L)
+        throw new Error('assets/layout.js missing; run capture-stills.sh');
+      const $ = (id) => document.getElementById(id);
+      document.querySelectorAll('[data-still]').forEach((el) => {
+        el.style.backgroundImage = `url("assets/${el.dataset.still}.png")`;
+      });
+
+      const K = 816 / 393;
+      const S = L.sheetScale;
+      const px = (pt) => Math.round(pt * K);
+      // A sprite shows the still's own pixels at [x, y, w, h] (pt), in place.
+      const place = (el, [x, y, w, h], radius = 0) => {
+        const left = px(x);
+        const top = px(y);
+        Object.assign(el.style, {
+          left: `${left}px`,
+          top: `${top}px`,
+          width: `${px(x + w) - left}px`,
+          height: `${px(y + h) - top}px`,
+          backgroundPosition: `${-left}px ${-top}px`,
+          borderRadius: `${px(radius)}px`,
+        });
+      };
+      const fill = (el, rect, color, radius) => {
+        place(el, rect, radius);
+        Object.assign(el.style, { background: color, opacity: 0 });
+      };
+      const centerOf = ([x, y, w, h]) => [x + w / 2, y + h / 2];
+
+      // Each page is cut out of its still along the sheet (8 pt in, down to
+      // 509 pt), its corners on a 48 pt circle inside iOS's 38 pt continuous
+      // ones: as a page rides the sheet's top, nothing of the dimmed page
+      // around the sheet in its still comes with it.
+      const SHEET_BOTTOM = 509;
+      const CORNER = 48 * S;
+      const TOP = { request: L.sheetTop.request, details: L.sheetTop.details };
+      for (const [id, top] of [
+        ['request-page', TOP.request],
+        ['details-page', TOP.details],
+      ]) {
+        place($(id), [8, top, 377, SHEET_BOTTOM - top], CORNER);
+      }
+
+      const button = L.button;
+      const card = L.card;
+      const [bx, by] = centerOf(button);
+      place($('logo'), [bx - 46, by - 11, 92, 22]);
+      place($('card'), [
+        card[0] - 4,
+        card[1] - 10,
+        card[2] + 8,
+        SHEET_BOTTOM - card[1] + 10,
+      ]);
+      const [hx, hy, hw, hh] = L.header;
+      place($('header'), [hx - 2, hy - 2, hw + 4, hh + 4]);
+      // The product's own looks: a line's hover ($bgHover, 20 pt corners), a
+      // press (the line at 0.6), the back button's press ($bgActive).
+      fill($('hl-site'), L.siteLine, 'rgba(0, 0, 0, 0.059)', 20 * S);
+      fill($('hl-prime'), L.primeLine, 'rgba(0, 0, 0, 0.059)', 20 * S);
+      fill($('press-prime'), L.primeLine, 'rgba(255, 255, 255, 0.4)', 20 * S);
+      fill($('press-back'), L.back, 'rgba(0, 0, 0, 0.09)', L.back[2] / 2);
+
+      // The card's surface (SignGuardCardParts.native SURFACE): white, a
+      // hairline borderSubdued edge and the two shadows, 28 pt corners.
+      const u = K * S;
+      Object.assign($('surface').style, {
+        borderWidth: `${K / 3}px`,
+        borderRadius: `${28 * u}px`,
+        boxShadow: `0 ${2 * u}px ${3 * u}px ${-2 * u}px rgba(0,0,0,0.08), 0 ${-10 * u}px ${18 * u}px ${-12 * u}px rgba(0,0,0,0.14)`,
+      });
+
+      // Curves: the demo sheet's (ConfirmSheet SHEET_EASING), SignGuard's
+      // (signGuardCard GROW, SignGuardPush), Emil Kowalski's ease-out.
+      const SHEET = cubicBezier(0.2, 0.9, 0.3, 1);
+      const GROW = cubicBezier(0.4, 0.1, 0.1, 1);
+      const PUSH = cubicBezier(0.32, 0.72, 0, 1);
+      const FADE_IN = cubicBezier(0.25, 0.46, 0.45, 0.94);
+      const CROSS = cubicBezier(0.45, 0, 0.55, 1);
+      const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
+      const OUT_QUAD = (x) => 1 - (1 - x) * (1 - x);
+      const seg = (t, start, duration, ease = (x) => x) =>
+        ease(Math.min(Math.max((t - start) / duration, 0), 1));
+
+      // Beats (seconds). The camera never moves.
+      const T = {
+        tapClaim: 1.2,
+        present: 1.5,
+        result: 3.6,
+        scopeSite: 5.0,
+        scopePrime: 5.8,
+        tapPrime: 6.6,
+        push: 6.75,
+        tapBack: 10.5,
+        back: 10.65,
+        end: 12.5,
+      };
+      const beamCanvas = $('beam');
+      place(beamCanvas, button);
+      beamCanvas.width = px(button[0] + button[2]) - px(button[0]);
+      beamCanvas.height = px(button[1] + button[3]) - px(button[1]);
+      const drawBeam = createSignGuardBeam({
+        canvas: beamCanvas,
+        width: button[2] / S,
+        height: button[3] / S,
+        scale: (beamCanvas.width / button[2]) * S,
+        on: T.present,
+        off: T.result,
+      });
+      const drawTaps = createTapGuide({
+        canvas: $('taps'),
+        screen: [552, 168],
+        k: K,
+        taps: [
+          // The sheet slides up over this spot; the guide is gone by then.
+          {
+            at: T.tapClaim,
+            clearBy: T.present + 0.05,
+            x: centerOf(L.claim)[0],
+            y: centerOf(L.claim)[1],
+          },
+          {
+            at: T.tapPrime,
+            x: centerOf(L.primeLine)[0],
+            y: centerOf(L.primeLine)[1],
+          },
+          { at: T.tapBack, x: centerOf(L.back)[0], y: centerOf(L.back)[1] },
+        ],
+      });
+
+      // Where the sheet's top is: the request's height, eased to the details'
+      // on the push and back again (ConfirmSheet RESIZE_MS 300).
+      const sheetTop = (t) =>
+        t < T.back
+          ? TOP.request +
+            (TOP.details - TOP.request) * seg(t, T.push, 0.3, SHEET)
+          : TOP.details +
+            (TOP.request - TOP.details) * seg(t, T.back, 0.3, SHEET);
+
+      const render = (t) => {
+        // 1. The sheet comes up from under the window (420 ms), the dim with it.
+        const shown = seg(t, T.present, 0.42, SHEET);
+        $('dim').style.opacity = 0.2 * shown;
+        const top = sheetTop(t);
+        const r = CORNER * K;
+        Object.assign($('sheet').style, {
+          transform: `translateY(${517 * (1 - shown) * K}px)`,
+          clipPath: `inset(${top * K}px ${8 * K}px 0 ${8 * K}px round ${r}px ${r}px 0 0)`,
+        });
+
+        // 2. The check runs: the light rides the button's edge.
+        drawBeam(t);
+
+        // 3. A finding: the card grows out of the button (280 ms), the
+        // button's grey thinning out in it (210 ms); the logo leaves; what the
+        // card says comes up once the card has reached it (175 + 140 ms).
+        const grown = seg(t, T.result, 0.28, GROW);
+        const bottom =
+          button[1] +
+          button[3] +
+          (card[1] + card[3] - button[1] - button[3]) * grown;
+        const height = button[3] + (card[3] - button[3]) * grown;
+        const left = button[0] + (card[0] - button[0]) * grown;
+        const right =
+          button[0] +
+          button[2] +
+          (card[0] + card[2] - button[0] - button[2]) * grown;
+        Object.assign($('surface').style, {
+          display: t < T.result ? 'none' : 'block',
+          left: `${left * K}px`,
+          top: `${(bottom - height) * K}px`,
+          width: `${(right - left) * K}px`,
+          height: `${height * K}px`,
+        });
+        $('skin').style.opacity = 1 - seg(t, T.result, 0.21, OUT_QUAD);
+        const logoGone = seg(t, T.result, 0.12, EASE_OUT);
+        $('logo').style.opacity = 1 - logoGone;
+        $('logo').style.transform = `translateY(${-6 * S * K * logoGone}px)`;
+        const said = seg(t, T.result + 0.175, 0.14, OUT_QUAD);
+        $('card').style.opacity = said;
+        $('card').style.transform = `translateY(${6 * S * K * (1 - said)}px)`;
+        $('header').style.opacity = seg(t, T.result, 0.3, EASE_OUT);
+
+        // 4. What was checked: the site's line, then Prime's, in the lines'
+        // own hover look; Prime's stays lit up to the press.
+        const isOnRequest = t < T.push + 0.3;
+        $('hl-site').style.opacity =
+          seg(t, T.scopeSite, 0.2, EASE_OUT) -
+          seg(t, T.scopePrime, 0.2, EASE_OUT);
+        $('hl-prime').style.opacity = isOnRequest
+          ? seg(t, T.scopePrime, 0.2, EASE_OUT)
+          : 0;
+        $('press-prime').style.opacity = isOnRequest
+          ? seg(t, T.tapPrime, 0.1, EASE_OUT) -
+            seg(t, T.tapPrime + 0.15, 0.15, EASE_OUT)
+          : 0;
+        $('press-back').style.opacity =
+          seg(t, T.tapBack, 0.1, EASE_OUT) -
+          seg(t, T.tapBack + 0.15, 0.15, EASE_OUT);
+
+        // 5. Push and back (SignGuardPush): both pages ride the sheet's top.
+        // In, the details rise 16 pt as they fade in and the request fades
+        // where it stands; back, they sink 8 pt and the two cross in 140 ms.
+        let requestOpacity = 1 - seg(t, T.push, 0.1);
+        let detailsOpacity = seg(t, T.push, 0.14, FADE_IN);
+        let detailsShift = 16 * S * (1 - seg(t, T.push, 0.27, PUSH));
+        if (t >= T.back) {
+          requestOpacity = seg(t, T.back, 0.14, CROSS);
+          detailsOpacity = 1 - seg(t, T.back, 0.14, CROSS);
+          detailsShift = 8 * S * seg(t, T.back, 0.2, PUSH);
+        }
+        Object.assign($('request').style, {
+          opacity: requestOpacity,
+          transform: `translateY(${(top - TOP.request) * K}px)`,
+        });
+        Object.assign($('details').style, {
+          opacity: detailsOpacity,
+          transform: `translateY(${(top - TOP.details + detailsShift) * K}px)`,
+        });
+
+        drawTaps(t);
+      };
+
+      const tl = gsap.timeline({ paused: true });
+      const clock = { t: 0 };
+      tl.to(
+        clock,
+        {
+          t: T.end,
+          duration: T.end,
+          ease: 'none',
+          onUpdate: () => render(clock.t),
+        },
+        0,
+      );
+      render(0);
+      window.__timelines = window.__timelines || {};
+      window.__timelines.main = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

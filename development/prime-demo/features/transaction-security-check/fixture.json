@@ -1,7 +1,7 @@
 {
   "scene": "transaction-security-check",
   "title": "Permit2 Approval",
-  "origin": "https://season3-rewards.com",
+  "origin": "https://rewards-season3.app",
   "accountAddress": "0x3389244aD7427F0Ba8fBd4E2a3c6f57AeAb037D8",
   "accountLabel": "Wallet 1 / Account #1",
   "networkName": "Ethereum",
@@ -167,14 +167,33 @@
     }
   },
   "siteSecurity": {
-    "host": "season3-rewards.com",
-    "level": "unknown",
-    "attackTypes": [],
+    "host": "rewards-season3.app",
     "phishingSite": false,
-    "checkSources": [],
-    "alert": "",
-    "projectName": "",
-    "createdAt": ""
+    "level": "unknown",
+    "isWhiteList": false,
+    "isBlackList": false,
+    "createdAt": "2026-12-14",
+    "updatedAt": "2026-12-14",
+    "checkSources": [
+      {
+        "name": "scam-sniffer",
+        "riskLevel": "unknown"
+      },
+      {
+        "name": "goplus",
+        "riskLevel": "unknown"
+      },
+      {
+        "name": "blockaid",
+        "riskLevel": "unknown"
+      }
+    ],
+    "alert": "Unknown site. Do your own research before continue.",
+    "detail": {
+      "title": "Unknown Site",
+      "content": "Unable to retrieve information about this site. Do your own research before approving any requests by this site, beware of phishing scams."
+    },
+    "attackTypes": []
   },
   "securityResponse": {
     "level": "high",
@@ -197,6 +216,6 @@
     "provenance": "synthetic-demonstration",
     "liveBackend": false,
     "docsUrl": "https://docs.blockaid.io/api-reference/end-user-protection/transaction-scanning/evm/transaction-scanning-evm/evm-transaction-scanning-response-reference",
-    "notes": "Fixed Prime Transaction security check payload for repeatable recordings. season3-rewards.com was unregistered on 2026-12-11 (Verisign RDAP 404, whois no match, no DNS records); account and spender are random checksum addresses with no code, nonce or balance on Ethereum (2026-12-11). signatureParse follows the recorded parse-signature replies in packages/kit/src/views/SignatureConfirm/pageModel/__fixtures__ (permit2_eoa); securityResponse follows the live utility response shape in transactionSecurityUtils.test.ts with the Blockaid KNOWN_MALICIOUS_ADDRESS feature wording. WebView and fetch stay on the local fixture server. Not a live backend verdict."
+    "notes": "Fixed Prime Transaction security check payload for repeatable recordings. rewards-season3.app was unregistered on 2026-12-14 (RDAP 404, no DNS records); siteSecurity is the verbatim test utility check-host reply from the first time that host was looked up (2026-12-14, every source unknown). Later lookups of a fresh host can come back with another level once Blockaid has scanned it, so the reply is kept rather than fetched; account and spender are random checksum addresses with no code, nonce or balance on Ethereum (2026-12-11). signatureParse follows the recorded parse-signature replies in packages/kit/src/views/SignatureConfirm/pageModel/__fixtures__ (permit2_eoa); securityResponse follows the live utility response shape in transactionSecurityUtils.test.ts with the Blockaid KNOWN_MALICIOUS_ADDRESS feature wording. WebView and fetch stay on the local fixture server. Not a live backend verdict."
   }
 }

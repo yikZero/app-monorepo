@@ -47,7 +47,7 @@ describe('transaction security demo fixture and model', () => {
       'http://localhost:4737/dapp',
     );
     expect(getTransactionSecurityDemoDisplayOrigin(fixture)).toBe(
-      'https://season3-rewards.com',
+      'https://rewards-season3.app',
     );
     expect(
       getTransactionSecurityDemoDisplayOrigin(

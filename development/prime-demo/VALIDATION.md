@@ -1,5 +1,20 @@
 # Prime 演示视频验收
 
+## 交易安全检查 HyperFrames 版：最终交付（2026-12-15）
+
+分支 `yikzero/prime-video-transaction-security-check`：`prime-video-kit` 合入 `upstream/x`（含 #15129，新版确认页成为默认）和 `prime-video-priority-support`。做法和节奏见 `hyperframes/transaction-security-check/README.md`。Yik 看过 12-14 的预览，节奏不改。
+
+- 截图：`capture-stills.sh` 一次 35 秒，五张 1179×2556 静态图 + `layout.js`。`5-back` 和 `3-result` 的 PSNR 62.8 dB。
+- 流光和真机录屏（take `2026-12-14T04-11-29-073Z` 的原片）并排比对：线条一致；光晕按原生版改成 12 pt 描边加 blur 5 后，往按钮里渗入的程度也对上了（Web 版叠描边的光晕只到 6 pt）。
+- `hyperframes check` 0 error。母版 `output/hyperframes/transaction-security-check/2026-12-14T04-45-29Z/master.mp4`，375 帧 / 12.500 秒，1,109,237 字节；oxfmt 格式化后重渲染，MP4 字节一致。
+- `export --crf 23` 到 `deliveries/2026-12-15T00-59-17-641Z/`。交付目录 `output/hyperframes/transaction-security-check/final/`：
+  - `prime-feature-transaction-security-check-20261214.mp4` 557,326 字节：H.264 High L5.0、1920×1200、30fps、375 帧 / 12.500 秒、yuv420p tv、BT.709 三项、无音轨、moov 在 mdat 前，视频码率 353 kbps（客服优先上传版 195 kbps，多出来的是一直在动的流光）。
+  - `transaction_security_check_poster.png` 246,119 字节：1920×1200 8-bit RGB，按 Yik 的要求取上传版第 135 帧（4.5 秒，结果卡片完整出现、还没提亮），避开 6.8 秒推入时两页交叉的几帧。
+  - `prime-transaction-security-check-20261214.zip` 764,980 字节，只含上面两个文件，解压后 sha256 和原件一致。
+- 上传版对母版逐帧：SSIM 最低 0.9961（6.77 秒，推入时两页交叉那一帧），PSNR 最低 46.3 dB。原尺寸裁图看了检查中的流光（2.6、3.2 秒）、卡片长出（3.70、3.77 秒）、推入（6.77 秒）、返回（10.70 秒）：流光渐变平滑没有色带，卡片边缘清楚，推入和返回帧与母版肉眼无差别，文字不糊。
+- 文件名和 `primeFeatureIntroUtils.ts` 一致：视频按 `prime-feature-transaction-security-check-<日期>.mp4` 拼 CDN 地址，封面是包里的 `packages/kit/assets/prime/transaction_security_check_poster.png`。视频由运维上传 CDN，这里不传，也不改代码。
+- 测试：`transaction-security.node-test.mjs` 和 `feature.node-test.mjs` 27 项通过，`scenes/transactionSecurityCheck` 的 jest 6 项通过，`agent:check --profile commit` 全部通过。
+
 ## 客服优先 HyperFrames 版：最终交付（2026-12-14）
 
 Yik 选了 HyperFrames 版。修了 5 秒左右问题气泡左端的深色半圆（第二下点击提示叠在气泡上），提示在 4.95 秒气泡开始长出前淡完，其余节奏不变。

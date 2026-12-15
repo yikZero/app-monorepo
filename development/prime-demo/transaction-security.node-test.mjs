@@ -46,7 +46,7 @@ function fetchText(url) {
 test('canonical fixture is a synthetic PermitSingle high-risk spender demo', () => {
   const fixture = readJson(FIXTURE_PATH);
   assert.equal(fixture.scene, 'transaction-security-check');
-  assert.equal(fixture.origin, 'https://season3-rewards.com');
+  assert.equal(fixture.origin, 'https://rewards-season3.app');
   assert.equal(fixture.opening, 'dapp');
   assert.equal(fixture.dapp.url, '/dapp');
   assert.notEqual(fixture.origin, fixture.dapp.url);

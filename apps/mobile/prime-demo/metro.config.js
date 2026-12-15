@@ -22,6 +22,7 @@ const STUBS = {
   nativeAsyncStorageInstance: stub('nativeAsyncStorageInstance.ts'),
   DebugRenderTracker: stub('DebugRenderTracker.tsx'),
   intercomClient: stub('intercomClient.ts'),
+  signGuardBorderBeam: stub('signGuardBorderBeam.tsx'),
 };
 
 function pickStub(moduleName, originModulePath) {
@@ -32,6 +33,15 @@ function pickStub(moduleName, originModulePath) {
     moduleName === '@onekeyhq/kit/src/views/Intercom/client/index'
   ) {
     return STUBS.intercomClient;
+  }
+  if (
+    // The checking button's light, behind a launch flag for the still shots;
+    // the wrapper imports the product's own by its package path.
+    moduleName === './SignGuardBorderBeam' &&
+    originModulePath &&
+    /[/\\]SignGuardFooter\.tsx$/.test(originModulePath)
+  ) {
+    return STUBS.signGuardBorderBeam;
   }
   if (
     moduleName === '@onekeyhq/kit/src/background/instance/backgroundApiProxy' ||
