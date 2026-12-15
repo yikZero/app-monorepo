@@ -1,5 +1,33 @@
 # Prime 演示视频验收
 
+## 客服优先 HyperFrames 版：最终交付（2026-12-14）
+
+Yik 选了 HyperFrames 版。修了 5 秒左右问题气泡左端的深色半圆（第二下点击提示叠在气泡上），提示在 4.95 秒气泡开始长出前淡完，其余节奏不变。
+
+- 母版 `output/hyperframes/priority-support/2026-12-14T02-13-16Z/master.mp4`，`export --crf 23` 到 `deliveries/2026-12-14T02-13-21-585Z/`。
+- 交付目录 `output/hyperframes/priority-support/final/`：`prime-feature-priority-support-20261214.mp4` 275,798 字节（H.264 High L5.0、1920×1200、30fps、333 帧 / 11.100 秒、yuv420p tv、BT.709 三项、无音轨、faststart）；`priority_support_poster.png` 160,591 字节（1920×1200 8-bit RGB，上传版第一帧，和现有 `*_poster.png` 同规格）。
+- 文件名照 `primeFeatureIntroUtils.ts` 现有命名：视频 `prime-feature-<id>-<日期>.mp4`，封面 `<id>_poster.png`。视频由 marulong 上传 CDN，这里不传。
+
+## 客服优先 HyperFrames 版（2026-12-11）
+
+`hyperframes/priority-support/`，hyperframes 0.10.33 + gsap 3.15.0，渲染用 HyperFrames 固定的 chrome-headless-shell 158.0.8127.107。
+
+- 截图：`capture-stills.sh` 一次约 3.5 分钟，五张 1178×2556 静态图 + `layout.js`。
+- 渲染：`hyperframes render --fps 30 --quality delivery` 4–6 秒。母版 `output/hyperframes/priority-support/2026-12-11T09-34-29Z/master.mp4` 333 帧 / 11.100 秒，578,570 字节；`export --crf 23` 上传版 `deliveries/2026-12-11T09-34-35-821Z/video.mp4` 277,798 字节，H.264 High、yuv420p、BT.709 三项、无音轨、moov 在 mdat 前。
+- 确定性：同一 GPU 模式渲染两次，MP4 字节一致；`--no-browser-gpu`（SwiftShader）与默认 GPU 模式的帧不同，平均 PSNR 53.3 dB，肉眼看不出。
+- `hyperframes check`：0 error；三处画框超出画布的提示已标 `data-layout-allow-overflow`（机身和屏幕本来就延伸到画布外）。`lint` 只剩「单文件 311 行，建议拆分」的提示。
+
+## 客服优先 priority-support（2026-12-11）
+
+分支 `yikzero/prime-video-priority-support`（`prime-video-kit` + #15142 的分支 `3aa128efcc`）。说明见 `PRIORITY_SUPPORT.md`。
+
+- `doctor record` 全部 ok，`.app` 与 Podfile.lock 一致，没有重建。
+- take `takes/2026-12-11T07-13-15-039Z`：两步真实点击（Send us a message、建议问题）都成功，固定回复按时出现。母版 `demo.mp4` 1920×1200 / 30fps / 351 帧 / 11.700 秒，442,032 字节。
+- 上传版 `deliveries/2026-12-11T07-13-53-666Z/video.mp4`：H.264 High、yuv420p、BT.709 三项、无音轨、moov 在 mdat 前，351 帧 / 11.700 秒，286,841 字节。
+- 第一次 take（`07-11-11-096Z`）回复只露出约 1 秒：回复出现后画面静止，原片到最后一次画面变化就结束，`endCushionSeconds` 不起作用；改成 `compose.holdSeconds` 3.5 秒。之后把会话注入从渲染期挪到 layout effect（lint 要求），重录得到上面的 take。
+- 测试：`node --test` 130 项通过；`tsc`、`oxlint` 无报错。
+- 稳定版（同日下午，取代上面的 take）：viewport `top`、固定镜头、演示版对话页，Prime 胶囊按产品逻辑在消息发出后换成日期。take `takes/2026-12-11T08-05-06-353Z`，母版 333 帧 / 11.100 秒，305,759 字节；上传版 `deliveries/2026-12-11T08-05-43-104Z/video.mp4` 209,319 字节，H.264 High、BT.709 三项、无音轨。contact sheet 确认全程无镜头移动，只有一次页面推入。
+
 ## 新版确认页两个版本定稿（2026-12-11）
 
 基于 `f98591364d` 之后的提交。同一套 fixture、`capture.steps` 和 taps，用 `extends` 出两个 feature；构图都是 `prime-393x852.json`。

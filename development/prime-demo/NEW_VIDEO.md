@@ -26,6 +26,7 @@ apps/mobile/prime-demo/
     types.ts          IPrimeDemoScene 接口
     registry.ts       场景注册表 ← 新场景在这里登记
     transactionSecurityCheck/   现有完整示例
+    prioritySupport/            产品整页 + 替换掉的外部客户端（stubs/intercomClient.ts），只在 prime-video-priority-support 分支
   stubs/              backgroundApiProxy / appStorage 等内存替身
   assets/             图标，由 fixture 服务按 /assets/<name>.png 提供
 ```

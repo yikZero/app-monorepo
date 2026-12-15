@@ -53,6 +53,8 @@ node development/prime-demo/demo.mjs export <母版 demo.mp4> --crf 23
 
 Transaction security check 有两个版本，同一套 fixture 和步骤：`transaction-security-check`（上方视角版，`capture.viewport: top`，393×517 演示视口、镜头固定）和 `transaction-security-check-full`（全高版，`extends` 前者，`viewport: full` 真实布局 + 原生 sheet，镜头下移到 246）。改数据、步骤、停留只改前者，两版都要重录；只改全高版镜头就 `render transaction-security-check-full --take latest`。说明见 `TRANSACTION_SECURITY.md`。
 
+客服优先 `priority-support` 只在分支 `yikzero/prime-video-priority-support`（合了 #15142），说明见 `PRIORITY_SUPPORT.md`；#15142 合进 x 之前在那个分支上重录。
+
 ## 4. 不要改的东西
 
 - 构图 preset `presets/prime-393x852.json`（渐变 `#39DB00 → #00C9A5`、机身位置、圆角、描边）、点击提示样式（半径 14、0.46、涟漪 `#A8B3AE` 0.28、0.85s）、镜头曲线 `smootherstep` / 1.0s、上传规格（H.264 High、CRF 23、faststart、无音轨、BT.709）。任务明确要改时才动。

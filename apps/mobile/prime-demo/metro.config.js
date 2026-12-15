@@ -21,9 +21,18 @@ const STUBS = {
   appStorage: stub('appStorage.ts'),
   nativeAsyncStorageInstance: stub('nativeAsyncStorageInstance.ts'),
   DebugRenderTracker: stub('DebugRenderTracker.tsx'),
+  intercomClient: stub('intercomClient.ts'),
 };
 
 function pickStub(moduleName, originModulePath) {
+  if (
+    // The support screens' messenger client: scenes answer for it with fixed
+    // data, so the demo never boots Intercom or sends a message.
+    moduleName === '@onekeyhq/kit/src/views/Intercom/client' ||
+    moduleName === '@onekeyhq/kit/src/views/Intercom/client/index'
+  ) {
+    return STUBS.intercomClient;
+  }
   if (
     moduleName === '@onekeyhq/kit/src/background/instance/backgroundApiProxy' ||
     moduleName.endsWith('/background/instance/backgroundApiProxy')
