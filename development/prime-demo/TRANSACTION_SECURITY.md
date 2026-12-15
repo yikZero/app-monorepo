@@ -2,6 +2,8 @@
 
 这条视频对应 Prime 的 Transaction security check 权益。2026-12-11 起演示的是 x 上的新版确认页（SignGuard，[#15046](https://github.com/OneKeyHQ/app-monorepo/pull/15046)）：真实 iOS WebView 发起请求，确认 sheet 里是产品的 `MessageConfirm` 整页，包括 SignGuard 检查按钮、风险卡片、Transaction security check 详情页和底部按钮。
 
+2026-12-14 起交付的是 HyperFrames 版（[hyperframes/transaction-security-check](hyperframes/transaction-security-check/README.md)）：同一个场景和 fixture 截五张静态图，按产品的动画常量合成，加了「检查范围」（依次提亮站点行和风险行）、结尾返回确认页，详情页完整停 3.45 秒。下面两个录屏版本留作对照和备用。
+
 同一套 fixture 和 `capture.steps` 出两个版本，构图都用 `presets/prime-393x852.json`：
 
 | feature | 布局 | 镜头 |
@@ -15,7 +17,7 @@
 
 dApp 页面 → 点 Claim → Permit2 签名请求弹出 → SignGuard 检查（扫光按钮）→ 风险卡片 "Address flagged for malicious activity" → 打开 Transaction security check 详情，停在详情页结束（只停一段，够读完）。"Proceed at my own risk" 保持未勾选，不点 Confirm。
 
-新版确认页在 App 里由开发者设置 `newConfirmLayout` 打开。演示入口 `apps/mobile/prime-demo/entry.ts` 在 bundle 开头用全局 atom 的初始快照（`__ONEKEY_JOTAI_INIT_STATES__`）打开它，只影响演示 bundle，钱包默认值不变。
+[#15129](https://github.com/OneKeyHQ/app-monorepo/pull/15129) 起新版确认页是默认（旧版只能用开发者设置 `legacyConfirmLayout` 切回），`newConfirmLayout` 设置已删除。演示入口 `apps/mobile/prime-demo/entry.ts` 不再注入任何开发者设置，和普通用户的 App 一样。
 
 页面要的后台数据由场景按 fixture 回答（`scenes/transactionSecurityCheck/services.ts`，经 `stubs/backgroundApiProxy.ts` 的 `setPrimeDemoServiceOverrides`）：
 
@@ -55,12 +57,13 @@ dApp 页面（`dapp/index.html`）是白底单屏：品牌标记、奖励金额�
 
 全部是本地固定数据，检查结果由 fixture 注入，不证明线上服务能检出这个站点或地址。不创建钱包，不签名，不广播。
 
-- 站点 `https://season3-rewards.com`：2026-12-11 查过未注册（Verisign RDAP 404、whois "No match"、无 NS/A 记录）。名字贴合页面上的 "Season 3 rewards"，带连字符，看着正常又有一点钓鱼站的样子。
+- 站点 `https://rewards-season3.app`（2026-12-14 起）：查过未注册（RDAP 404、无 NS 记录）。名字贴合页面上的 "Season 3 rewards"。之前用的 `season3-rewards.com` 在 2026-12-14 用测试环境 check-host 查，被 Blockaid 判为 high（"Malicious site"），和 fixture 写的 unknown 对不上，所以换掉。
 - 账户 `0x3389…37D8`、spender `0x4b77…fE32`：随机生成的 EIP-55 校验和地址，2026-12-11 在以太坊主网查过无代码、nonce 0、余额 0，不是任何已知合约或攻击者地址。
 - 授权：Ethereum 上 USDC（主网合约）经 Permit2 无限额授权，签名截止 2027-01-10、授权到期 2027-03-11，钱包 USDC 余额 4,820.35。spender 标签只有 "Initial interact"（首次交互），不带 EOA 告警，让红色结论只来自 Prime 检查。
 - 检查结果：`level: high`、`known_malicious_interaction`、"Address flagged for malicious activity / An address in this transaction is associated with risk."，取自 `shared/src/utils/transactionSecurityUtils.test.ts` 里标注为线上接口格式的返回；特征行用 Blockaid `KNOWN_MALICIOUS_ADDRESS` 的原文 "This address has recorded malicious activity"（[Blockaid 返回示例](https://docs.fordefi.com/developers/transaction-screening)）。
-- 站点检查 `level: unknown`：这是 fixture 给的输入，没能用线上接口核对 `season3-rewards.com` 实际会返回什么（见下一条）。拿到这个输入后，"season3-rewards.com isn't verified" 这一行的文字、灰色问号图标和位置都是产品代码画的（`signGuardVerdict.ts`：站点结果不是 critical / warning 时就是这条中性行，`sign_guard_site_not_verified__title`），不是演示另外造的；它表示站点没有被认证过，不是检查失败，检查失败时下面会多一句 "Couldn't check this site…"。新版页面也没有旧版的"检查范围"弹层。
-- 这次没能直接调测试环境接口核对：本机到 `*.onekeytest.com` 的 TLS 被重置，生产 `onekeycn.com` 被 Cloudflare 拦截。
+- 站点检查 `siteSecurity`：测试环境 `GET /utility/v1/discover/check-host`（okapi，借托管 Chrome 里 OneKey Web 的登录态）对 `rewards-season3.app` 第一次查询的原样返回，2026-12-14：`level: unknown`，scam-sniffer / goplus / blockaid 三个来源都是 unknown，`detail` 为 "Unknown Site"。"rewards-season3.app isn't verified" 这一行的文字、灰色问号图标和位置都是产品代码画的（`signGuardVerdict.ts`：站点结果不是 critical / warning 时就是这条中性行，`sign_guard_site_not_verified__title`），不是演示另外造的；它表示站点没有被认证过，不是检查失败。风险行排第一时站点行只留标题；风险检查失败时站点行排第一，会带上 `detail` 的说明。
+- 服务端行为（2026-12-14 观察）：一个新域名第一次查是 unknown，Blockaid 扫过后再查会变（`season3-rewards.app`、`claim-season3-rewards.xyz`、`rewards-season3.net` 第二次都成了 security / "Verified Site"，尽管都没注册）。所以站点结果固定成首查的那份返回，不在录制时去取。
+- 新版页面没有旧版的「检查范围」弹层；HyperFrames 版用卡片里已有的两条结果行（站点、交易）表达检查范围。
 
 风险重点是 spender 的恶意活动和盗币行为，不能把无限授权本身等同于恶意。选材依据和其他适合演示的场景见 [Blockaid 风险示例](BLOCKAID_EXAMPLES.md)。官方案例中的 EIP-2612 Permit 与本场景的 Permit2 是不同协议；这里复用的是风险故事，数据仍为合成 fixture。
 
@@ -86,13 +89,15 @@ node development/prime-demo/demo.mjs render transaction-security-check --take la
 | 结果追加停留 | `compose.holdSeconds` 或命令的 `--hold` | 否 |
 | 背景、手机框、输出尺寸 | `presets/prime-393x852.json` | 否 |
 
-`dapp` 开场直接显示 dApp，网页画出第一帧（两次 `requestAnimationFrame`）且转场结束后报 `dappVisible`，所以成片首帧就有页面内容；领取按钮坐标来自网页自己报告的 `dappReady`。风险行点击用 `sign-guard-line-<finding id>`（产品里唯一加的 testID），详情页等 `sign-guard-prime-details` 出现后结束。上方视角版的自绘 sheet 里，详情页页头的 `nav-header-back` Detox 判定为不可见（等 15 秒超时），这也是不再录“返回卡片”的原因之一。点击提示只是后期叠加，关闭提示不会跳过真实操作。
+`dapp` 开场直接显示 dApp，网页画出第一帧（两次 `requestAnimationFrame`）且转场结束后报 `dappVisible`，所以成片首帧就有页面内容；领取按钮坐标来自网页自己报告的 `dappReady`。风险行点击用 `sign-guard-line-<finding id>`（产品里唯一加的 testID），详情页等 `sign-guard-prime-details` 出现后结束。上方视角版的自绘 sheet 里，详情页页头的 `nav-header-back` Detox 判定为不可见（等 15 秒超时），这也是录屏版不录“返回卡片”的原因之一；HyperFrames 版用 agent-device 按坐标点返回，返回后的画面截成 `5-back`。点击提示只是后期叠加，关闭提示不会跳过真实操作。
 
 步骤等待页面反馈、目标出现或消失后才继续，`holdMs` 负责留给观众阅读。镜头和提示引用当次录制的步骤节点，因此加载快慢改变时无需重填绝对秒数。镜头目标位置仍由作者指定；页面结构变化后应检查构图。
 
 ## 权益页视频节奏
 
-新版确认页的节奏（2026-12-11 定稿录制）：dApp 首屏停 1.2 秒后点 Claim；`scanDelayMs` 1600ms 让 SignGuard 扫光看得见；结果出现后停 3.5 秒再点风险行；详情页从点击起录 3 秒（`endCushionSeconds`），再加 1.5 秒静帧（`compose.holdSeconds`），详情可读约 4 秒、只有这一段。两版成片都是 10.267 秒。
+HyperFrames 版的节奏（2026-12-14 交付，12.5 秒）：dApp 1.2 秒后点 Claim，sheet 0.3 秒后滑入；检查 2.1 秒；结果卡片停约 1 秒，再依次提亮站点行、风险行各 0.8 秒；点风险行进详情，详情完整停 3.45 秒；点返回，确认页停 1.5 秒到结尾。逐秒见 [README](hyperframes/transaction-security-check/README.md)。
+
+录屏版新版确认页的节奏（2026-12-11 定稿录制）：dApp 首屏停 1.2 秒后点 Claim；`scanDelayMs` 1600ms 让 SignGuard 扫光看得见；结果出现后停 3.5 秒再点风险行；详情页从点击起录 3 秒（`endCushionSeconds`），再加 1.5 秒静帧（`compose.holdSeconds`），详情可读约 4 秒、只有这一段。两版成片都是 10.267 秒。
 
 以下是旧版确认页（9 月到 2026-12-10）的记录。这版用于看懂风险和检查范围；等待时长按信息量安排，优先缩短操作铺垫与重复返回。以下是额外等待配置，不含原生转场、控件查询和反馈等待，实际画面停留以每次成片为准。
 

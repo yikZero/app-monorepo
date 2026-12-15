@@ -4,7 +4,9 @@
 
 [新增一个 Prime 视频](NEW_VIDEO.md) · [配置与 feature 字段](FEATURE_GUIDE.md) · [Transaction security check 实战](TRANSACTION_SECURITY.md) · [上传规格](UPLOAD.md) · [换机与恢复](PORTABILITY.md) · [低层命令](LOW_LEVEL.md) · [验收记录](VALIDATION.md) · [Blockaid 风险示例](BLOCKAID_EXAMPLES.md)
 
-个人维护分支 `yikZero/app-monorepo:yikzero/prime-video-kit`（基于 2026-12 的 x），不向上游提交 PR。9 月的旧分支 `yikzero/prime-transaction-security-video` 保留作历史参考。
+个人维护分支，不向上游提交 PR。目前最全的是 `yikZero/app-monorepo:yikzero/prime-video-transaction-security-check`：`yikzero/prime-video-kit` 合入了 2026-12-14 的 x（含 #15129）和 `yikzero/prime-video-priority-support`，两套 HyperFrames 合成都在里面。9 月的旧分支 `yikzero/prime-transaction-security-video` 保留作历史参考。
+
+除了录屏合成，还有一种做法：从模拟器截几张固定数据的静态图，用 HyperFrames 按产品的动画常量做成视频（镜头稳、节奏可逐帧调）。目前交付的「交易安全检查」和「客服优先」都是这种，见 `hyperframes/transaction-security-check/README.md` 和 `hyperframes/priority-support/README.md`。
 
 ## 日常命令
 
@@ -82,7 +84,7 @@ apps/mobile/prime-demo/    App 内演示壳：入口、Metro 配置、场景、s
 
 Rewards 的书签、dApp 页头和签名页图标共用 `apps/mobile/prime-demo/assets/rewards.png`；编辑同目录 SVG 后导出为 512×512 PNG，再重录。
 
-客服优先 `priority-support` 只在分支 `yikzero/prime-video-priority-support`，见 PRIORITY_SUPPORT.md。Transaction security check 从 2026-12-11 起有两个版本：上方视角版镜头固定，演示在 393×517pt 的视口里排版；全高版 `transaction-security-check-full` 用真实布局、镜头下移（见 TRANSACTION_SECURITY.md）。需要移动镜头的 feature 仍可用 moves：镜头绑定实际操作节点：配置移动时长和事件前后到位时间，脚本从每次原片的节点推算开始时间。`arriveBefore` 提前到位，`arriveAfter` 事件后到位，二选一。
+客服优先 `priority-support` 见 PRIORITY_SUPPORT.md。Transaction security check 的录屏从 2026-12-11 起有两个版本：上方视角版镜头固定，演示在 393×517pt 的视口里排版；全高版 `transaction-security-check-full` 用真实布局、镜头下移（见 TRANSACTION_SECURITY.md）。需要移动镜头的 feature 仍可用 moves：镜头绑定实际操作节点：配置移动时长和事件前后到位时间，脚本从每次原片的节点推算开始时间。`arriveBefore` 提前到位，`arriveAfter` 事件后到位，二选一。
 
 ## App 接入方式
 

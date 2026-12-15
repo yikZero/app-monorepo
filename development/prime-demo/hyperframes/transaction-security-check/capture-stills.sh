@@ -30,6 +30,10 @@ pids=()
 cleanup() {
   agent-device close --session "$SESSION" >/dev/null 2>&1 || true
   for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+  # yarn leaves Metro's node behind; both ports were free when this started.
+  for port in "$METRO_PORT" "$FIXTURE_PORT"; do
+    lsof -tiTCP:"$port" -sTCP:LISTEN | xargs kill 2>/dev/null || true
+  done
   rm -rf "$WORK"
 }
 trap cleanup EXIT
