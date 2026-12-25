@@ -21,7 +21,7 @@
 
 「9 月以前外部制作」指这套工具出现（2026-09）之前做的视频：仓库里没有它们的场景、fixture 和工程，只能整条重做，不能重渲染。
 
-提高通知上限（Increase notification limit，`EPrimeFeatures.Notifications`）的 `prime-feature-notifications-20261225.mp4`（HyperFrames，`hyperframes/notifications`，锁屏版）已出上传版。还没上传 CDN，代码里也还没引用：这个权益现在用图标，要另开 PR 加视频和封面 `notifications_poster.png`。同一天的设置页版（`hyperframes/notifications-settings-page`，场景 `scenes/notifications`）作废：Yik 看不懂在讲什么；它的文件名原来也是 `prime-feature-notifications-20261225.mp4`，现在在 `output/hyperframes/notifications/void-20261225-plan-a/`，加了 `VOID-` 前缀，不要上传。
+提高通知上限（Increase notification limit，`EPrimeFeatures.Notifications`）的 `prime-feature-notifications-20261225.mp4`（HyperFrames，`hyperframes/notifications`，锁屏版）已出上传版。还没上传 CDN，代码里也还没引用：这个权益现在用图标，要另开 PR 加视频和封面 `notifications_poster.png`。同一天的设置页版（`hyperframes/notifications-settings-page`，场景 `scenes/notifications`）作废：Yik 看不懂在讲什么；同一天的锁屏版第一版也作废（卡片太宽，360pt 屏两边被切）。这两版原来的文件名都是 `prime-feature-notifications-20261225.mp4`，现在在 `output/hyperframes/notifications/void-20261225-*/`，加了 `VOID-` 前缀，不要上传。
 
 交易安全检查的新版 `prime-feature-transaction-security-check-20261214.mp4`（HyperFrames，`hyperframes/transaction-security-check`）已交给运维上传，代码里还没换：要另开 PR 改文件名日期、换封面。
 

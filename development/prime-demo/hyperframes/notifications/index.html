@@ -47,9 +47,9 @@
       <div class="phone-stroke" data-layout-allow-overflow></div>
       <div class="phone-body" data-layout-allow-overflow></div>
       <div id="screen" data-layout-allow-overflow>
-        <div class="full" data-still="0"></div>
+        <div class="full" data-still="lit"></div>
+        <div id="clock" class="full" data-still="clock"></div>
         <div id="carrier" class="fill"></div>
-        <div id="no-clock" class="fill"></div>
         <div id="dim" class="fill"></div>
         <div id="aod" class="full" data-still="aod">
           <div id="aod-island" class="fill"></div>
@@ -68,12 +68,6 @@
 
       PrimeStage.loadStills();
       fill($('carrier'), [36, 18, 90, 24], '#b8c4b4');
-      // The list has come up over the clock: it fades, as iOS fades it.
-      fill(
-        $('no-clock'),
-        [40, 76, 313, 136],
-        'linear-gradient(#b9c5b4, #bac6b5)',
-      );
       fill($('dim'), [0, 0, 393, 852], '#000');
 
       // The island stays put while the always-on still moves: only #island shows.
@@ -100,11 +94,14 @@
       };
 
       // The four notifications in the still, newest first (3x px), lifted out
-      // of the phone and shown at about 1.5 times its scale.
+      // of the phone. Phones show the middle 1080-1290 px of the frame (400 pt
+      // tall, cover), so at 1008 px wide the narrowest, 360 pt, keeps 12 pt on
+      // each side; the 36 px under the last one is the same 12 pt.
       const CARD = { x: 43, w: 1093, h: 179, pitch: 222, top: 1318, r: 75 };
-      const SCALE = 3.05 / 3;
+      const SCALE = 1008 / CARD.w;
       const LEFT = 960 - (CARD.w * SCALE) / 2;
       const FIRST_TOP = 1200 - 36 - CARD.h * SCALE;
+      const RISE = 0.55;
       const cards = ARRIVE.map((at, i) => {
         const el = document.createElement('div');
         el.className = 'card';
@@ -131,7 +128,7 @@
       // place from behind the one before it, so it never crosses the others.
       const arrive = (t) => {
         for (const { el, at, i } of cards) {
-          const p = seg(t, at, 0.55, CURVES.drawer);
+          const p = seg(t, at, RISE, CURVES.drawer);
           const travel = i ? CARD.pitch * SCALE : CARD.h * SCALE + 80;
           const top = FIRST_TOP - i * CARD.pitch * SCALE + (1 - p) * travel;
           const size = i ? 0.94 + 0.06 * p : 1;
@@ -140,9 +137,17 @@
           el.style.transform = `translate(${LEFT + inset}px, ${top}px) scale(${SCALE * size})`;
         }
       };
+      // The third takes the clock's place: the clock gives way upwards on the
+      // notification's own curve and fades out over a longer time.
+      const clearClock = (t) => {
+        const pushed = seg(t, ARRIVE[2], RISE, CURVES.drawer);
+        const gone = seg(t, ARRIVE[2], 0.7, CURVES.cross);
+        $('clock').style.transform = `translateY(${-44 * pushed}px)`;
+        $('clock').style.opacity = 1 - gone;
+      };
       const render = (t) => {
         wakeUp(t);
-        $('no-clock').style.opacity = seg(t, ARRIVE[2], 0.3, CURVES.easeOut);
+        clearClock(t);
         arrive(t);
       };
       window.__timelines = window.__timelines || {};

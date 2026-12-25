@@ -76,6 +76,7 @@ node development/prime-demo/demo.mjs hf final <feature-id> --date <master 的日
 
 ## 规范
 
+- 手机上媒体区固定高 400pt、宽度撑满，视频 cover 居中裁：430 / 393 / 375 / 360pt 屏只看得到中间 1290 / 1179 / 1125 / 1080px。要看清的内容放在中间 1080px 以内；左上角返回按钮到 93pt（279px），封面上的内容避开它。检查时按这个裁，不要把整张缩到 393pt。
 - 构图、点击提示、上传编码不随视频改（`stage.css`、`taps.js`、`demo.mjs export --crf 23`，见 [UPLOAD.md](UPLOAD.md)）。
 - 画面上的界面都来自截图。动画只用产品的常量；产品里没有的动作（如「检查范围」的提亮）用产品已有的样式（hover、按下）表达。
 - 镜头不动；一个容器一次入场；交叉淡化的几帧不要拿来做封面。

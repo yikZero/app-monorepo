@@ -2,11 +2,13 @@
 
 ## 提高通知上限：锁屏版上传版（2026-12-25）
 
-母版 `output/hyperframes/notifications/2026-12-25T10-14-14/master.mp4`，255 帧 / 8.500 秒，两次渲染 MD5 一致，逐帧差分没有孤立的突变帧。
+母版 `output/hyperframes/notifications/2026-12-25T10-24-20/master.mp4`，255 帧 / 8.500 秒，两次渲染 MD5 一致，逐帧差分没有孤立的突变帧。
 
-- 关键帧看不出、抽中间帧才发现的三处，渲染前改掉：后到的通知穿过整摞；亮屏时息屏和亮屏的时钟重影；息屏图自带的灵动岛跟着上移。
-- `final/`：`prime-feature-notifications-20261225.mp4` 479,364 字节（H.264 High L5.0、1920×1200、30fps、yuv420p tv、BT.709 三项、无音轨）；`notifications_poster.png` 579,680 字节（第 210 帧）；`prime-notifications-20261225.zip` 465,976 字节，只含 mp4，解压后 sha256 一致。
-- 上传版对母版：SSIM 平均 0.9969，PSNR 最低 48.3 dB。
+- 第一版（10-14-14）作废：卡片宽 1112px，手机上 cover 裁切后 360pt 屏两边被切。现在 1008px，360pt 屏每侧 12pt；最上面一条在 128pt，权益页返回按钮到 93pt。
+- 日期改成 Tue Jan 12；时钟在第三条到达时随它上移，0.7 秒淡完。
+- 权益页实测（本地临时把媒体换成这条视频，没有提交）：iPhone 16 模拟器（393pt，iOS 27.2）和安卓模拟器（Pixel API 35，密度调到 360dp），都完整显示并循环播放，通知没有碰到返回按钮
+- `final/`：`prime-feature-notifications-20261225.mp4` 448,880 字节（H.264 High L5.0、1920×1200、30fps、yuv420p tv、BT.709 三项、无音轨）；`notifications_poster.png` 531,711 字节（第 210 帧）；`prime-notifications-20261225.zip` 432,367 字节，只含 mp4。
+- 上传版对母版：SSIM 平均 0.9970，PSNR 最低 48.2 dB。
 
 ## 提高通知上限：设置页版（2026-12-25，已作废）
 
