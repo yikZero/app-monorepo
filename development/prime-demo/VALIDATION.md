@@ -1,6 +1,8 @@
 # Prime 演示视频验收
 
-## 提高通知上限：上传版（2026-12-25）
+## 提高通知上限：设置页版（2026-12-25，已作废）
+
+作废原因：Yik 看完不知道在讲什么。下面写的 `final/` 已移到 `void-20261225-plan-a/`，文件名加了 `VOID-`。
 
 分支 `yikzero/prime-video-notifications`，Yik 选了方案 A（设置页 20/100 → 打开 Trading 钱包 → 36/100 → 通知列表）。母版 `output/hyperframes/notifications/2026-12-25T09-40-45/master.mp4`，420 帧 / 14.000 秒。
 
