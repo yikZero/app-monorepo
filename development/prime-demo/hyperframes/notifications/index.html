@@ -3,49 +3,35 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=1920, height=1200" />
-    <!-- lib/ is ../_shared plus GSAP, copied in by `hf.mjs` before each run. -->
     <link rel="stylesheet" href="lib/stage.css" />
     <script src="lib/gsap.min.js"></script>
     <script src="lib/stage.js"></script>
     <script src="lib/motion.js"></script>
-    <script src="lib/taps.js"></script>
-    <!-- Written by capture.sh (measure.mjs ids): where things sit, in pt. -->
-    <script src="assets/layout.js"></script>
     <style>
-      /* A page's still carries the sheet's rounded corners; a page sliding
-         inside the sheet must not, so they are filled white outside a 48 pt
-         circle (inside iOS's continuous curve). */
-      .corner {
+      .card {
         position: absolute;
-        top: 143px;
-        width: 100px;
-        height: 100px;
-        background: #fff;
-      }
-      .corner.left {
         left: 0;
-        mask-image: radial-gradient(
-          circle at 100px 100px,
-          transparent 99px,
-          #000 100px
-        );
-      }
-      .corner.right {
-        right: 0;
-        mask-image: radial-gradient(
-          circle at 0 100px,
-          transparent 99px,
-          #000 100px
-        );
+        top: 0;
+        transform-origin: 0 0;
+        filter: drop-shadow(0 18px 36px rgba(0, 40, 20, 0.28));
       }
       .clip {
-        position: absolute;
-        left: 0;
-        width: 816px;
+        position: relative;
         overflow: hidden;
       }
-      #behind {
-        transform-origin: 408px 123px;
+      .clip img {
+        position: absolute;
+        width: 1179px;
+      }
+      #cards {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1920px;
+        height: 1200px;
+      }
+      #carrier {
+        opacity: 1 !important;
       }
     </style>
   </head>
@@ -54,313 +40,113 @@
       id="root"
       data-composition-id="main"
       data-start="0"
-      data-duration="14"
+      data-duration="8.5"
       data-width="1920"
       data-height="1200"
     >
       <div class="phone-stroke" data-layout-allow-overflow></div>
       <div class="phone-body" data-layout-allow-overflow></div>
       <div id="screen" data-layout-allow-overflow>
-        <!-- At rest: the settings over the notification list. -->
-        <div id="rest" class="full" data-still="2-settings"></div>
-        <!-- Once the settings close: the list coming forward. -->
-        <div id="under" class="layer">
-          <div class="full" data-still="6-list-on"></div>
-          <div id="backdrop" class="fill"></div>
-          <div id="behind" class="layer">
-            <div id="list" class="sprite" data-still="6-list-on"></div>
-            <div id="list-dim" class="fill"></div>
-          </div>
-        </div>
-        <div id="sheet" class="layer">
-          <div id="settings" class="layer">
-            <div class="full" data-still="2-settings"></div>
-            <div id="settings-on" class="full" data-still="5-settings-on"></div>
-            <div class="corner left"></div>
-            <div class="corner right"></div>
-            <div id="note" class="fill"></div>
-            <div id="press" class="fill"></div>
-            <div id="settings-blank" class="fill"></div>
-            <div id="settings-dim" class="fill"></div>
-          </div>
-          <div id="manage" class="layer">
-            <div class="full" data-still="3-manage"></div>
-            <!-- The first wallet folds, the switched one unfolds. -->
-            <div id="fold" class="layer">
-              <div id="fold-blank" class="fill"></div>
-              <div id="first" class="sprite" data-still="4-manage-on"></div>
-              <div id="first-chevron-blank" class="fill"></div>
-              <div id="first-open" class="sprite" data-still="3-manage"></div>
-              <div
-                id="first-shut"
-                class="sprite"
-                data-still="4-manage-on"
-              ></div>
-              <div id="first-clip" class="clip">
-                <div
-                  id="first-accounts"
-                  class="sprite"
-                  data-still="3-manage"
-                ></div>
-              </div>
-              <div id="moving" class="layer">
-                <div id="moving-blank" class="fill"></div>
-                <div id="second" class="sprite" data-still="4-manage-on"></div>
-                <div id="third-clip" class="clip">
-                  <div
-                    id="third-accounts"
-                    class="sprite"
-                    data-still="4-manage-on"
-                  ></div>
-                </div>
-                <div id="third" class="sprite" data-still="4-manage-on"></div>
-                <div id="third-chevron-blank" class="fill"></div>
-                <div id="third-shut" class="sprite" data-still="3-manage"></div>
-                <div
-                  id="third-open"
-                  class="sprite"
-                  data-still="4-manage-on"
-                ></div>
-                <div id="switch-off" class="sprite" data-still="3-manage"></div>
-                <div id="switch-on" class="fill"></div>
-                <div id="switch-thumb" class="fill"></div>
-              </div>
-            </div>
-            <div id="manage-on" class="full" data-still="4-manage-on"></div>
-            <div class="corner left"></div>
-            <div class="corner right"></div>
-            <div id="manage-blank" class="fill"></div>
-          </div>
-          <!-- The bar's glass button stays put while the pages slide. -->
-          <div id="close" class="sprite" data-still="2-settings"></div>
-          <div id="back" class="sprite" data-still="3-manage"></div>
+        <div class="full" data-still="0"></div>
+        <div id="carrier" class="fill"></div>
+        <div id="no-clock" class="fill"></div>
+        <div id="dim" class="fill"></div>
+        <div id="aod" class="full" data-still="aod">
+          <div id="aod-island" class="fill"></div>
         </div>
         <div id="island"></div>
       </div>
-      <canvas id="taps" width="1920" height="1200"></canvas>
+      <div id="cards" data-layout-allow-overflow></div>
     </div>
     <script>
-      const L = globalThis.PRIME_LAYOUT;
-      if (!L) throw new Error('assets/layout.js missing; run hf.mjs capture');
-      const { K, SCREEN, px, place, fill, centerOf } = PrimeStage;
-      const { CURVES, seg, navPush, sheetDismiss, quick } = PrimeMotion;
+      const { fill } = PrimeStage;
+      const { CURVES, seg } = PrimeMotion;
       const $ = (id) => document.getElementById(id);
+      const END = 8.5;
+      const AOD_BG = 'rgb(50, 53, 49)';
+      const ARRIVE = [1.2, 2.5, 3.6, 4.7];
+
       PrimeStage.loadStills();
-
-      const rectOf = (state, id) => {
-        const rect = L[state]?.[`notifications-${id}`];
-        if (!rect) throw new Error(`layout.js has no ${id} in ${state}`);
-        return rect;
-      };
-      const FIRST = 'wallet-row-hw-prime-demo-pro2';
-      const accounts = rectOf('2-settings', 'manage-accounts');
-      const first = rectOf('4-manage-on', FIRST);
-      const second = rectOf('4-manage-on', 'wallet-row-hd-1');
-      const third = rectOf('4-manage-on', 'wallet-row-hd-2');
-      const secondBefore = rectOf('3-manage', 'wallet-row-hd-1');
-      const thirdBefore = rectOf('3-manage', 'wallet-row-hd-2');
-      // UIKit's list sheet, and the settings' sheet over it.
-      const LIST_TOP = 59;
-      const SHEET_TOP = 69;
-      const BOTTOM = 852;
-      const HEADER = 139;
-      const CORNER = 100;
-
-      const foldTop = first[1] + first[3];
-      const foldHeight = secondBefore[1] - foldTop;
-      const risen = px(thirdBefore[1]) - px(third[1]);
-
-      const white = '#fff';
-      const show = (id, isShown) => {
-        $(id).style.display = isShown ? 'block' : 'none';
-      };
-      const solid = (id, rect, color, radius) => {
-        fill($(id), rect, color, radius);
-        $(id).style.opacity = 1;
-      };
-      const barButton = [8, 77, 62, 61];
-      solid('settings-blank', barButton, white);
-      solid('manage-blank', barButton, white);
-      place($('close'), barButton);
-      place($('back'), barButton);
-      fill($('settings-dim'), [0, HEADER, 393, BOTTOM - HEADER], '#000');
-      // A row's own looks: pressed ($bgActive) and hover ($bgHover), $3 corners.
-      fill($('press'), accounts, 'rgba(0, 0, 0, 0.09)', 12);
-      fill($('note'), accounts, 'rgba(0, 0, 0, 0.059)', 12);
-
-      solid('fold-blank', [0, HEADER, 393, BOTTOM - HEADER], white);
-      place($('first'), first);
-      const chevron = ([, y]) => [20, y + 16, 24, 24];
-      solid('first-chevron-blank', chevron(first), white);
-      place($('first-open'), chevron(first));
-      place($('first-shut'), chevron(first));
-      // A clip's sprite keeps the still's coordinates inside it.
-      const clip = (id, spriteId, top, height) => {
-        place($(spriteId), [0, top, 393, height]);
-        $(id).style.top = `${px(top)}px`;
-        $(spriteId).style.top = 0;
-      };
-      clip('first-clip', 'first-accounts', foldTop, foldHeight);
-      // From here down in the places of the end state, moved by `risen`.
-      const line = 1;
-      solid(
-        'moving-blank',
-        [0, second[1] - line, 393, BOTTOM - second[1] + line],
-        white,
+      fill($('carrier'), [36, 18, 90, 24], '#b8c4b4');
+      // The list has come up over the clock: it fades, as iOS fades it.
+      fill(
+        $('no-clock'),
+        [40, 76, 313, 136],
+        'linear-gradient(#b9c5b4, #bac6b5)',
       );
-      place($('second'), [
-        0,
-        second[1] - line,
-        393,
-        third[1] - second[1] + line,
-      ]);
-      place($('third'), third);
-      const unfoldTop = third[1] + third[3];
-      const unfoldHeight = BOTTOM - unfoldTop;
-      clip('third-clip', 'third-accounts', unfoldTop, unfoldHeight);
-      solid('third-chevron-blank', chevron(third), white);
-      place($('third-shut'), chevron(thirdBefore));
-      place($('third-open'), chevron(third));
-      // The native switch: 63 x 28, its thumb 37 x 24 and 2 pt in.
-      const switchOf = ([, y]) => [310, y + 8, 63, 28];
-      const [sx, sy] = switchOf(third);
-      place($('switch-off'), switchOf(thirdBefore), 14);
-      fill($('switch-on'), switchOf(third), '#1ca50f', 14);
-      solid('switch-thumb', [sx + 2, sy + 2, 37, 24], white, 12);
+      fill($('dim'), [0, 0, 393, 852], '#000');
 
-      solid('backdrop', [0, LIST_TOP, 393, BOTTOM - LIST_TOP], '#ccc');
-      place($('list'), [0, LIST_TOP, 393, BOTTOM - LIST_TOP]);
-      fill($('list-dim'), [0, LIST_TOP, 393, BOTTOM - LIST_TOP], '#000');
+      // The island stays put while the always-on still moves: only #island shows.
+      fill($('aod-island'), [118, 4, 157, 52], AOD_BG);
+      $('aod-island').style.opacity = 1;
 
-      // Beats (seconds). The camera never moves.
-      const T = {
-        tapAccounts: 3.2,
-        push: 3.45,
-        tapSwitch: 5.2,
-        toggle: 5.45,
-        tapBack: 7.7,
-        back: 7.85,
-        note: 8.5,
-        noteOff: 9.8,
-        tapClose: 10.2,
-        close: 10.45,
-        end: 14,
+      // The always-on clock grows into the lit one (measured in the two
+      // stills, 3x px), so the two never show side by side as they cross.
+      const CLOCK = { dim: [585.5, 499], lit: [585, 475], scale: [1.06, 1.03] };
+      const toPx = PrimeStage.K / 3;
+      $('aod').style.transformOrigin =
+        `${CLOCK.dim[0] * toPx}px ${CLOCK.dim[1] * toPx}px`;
+      const wakeUp = (t) => {
+        const grown = seg(t, ARRIVE[0], 0.3, CURVES.easeOut);
+        const lit = seg(t, ARRIVE[0] + 0.08, 0.25);
+        const [dx, dy] = [0, 1].map(
+          (i) => (CLOCK.lit[i] - CLOCK.dim[i]) * toPx * grown,
+        );
+        const [sx, sy] = CLOCK.scale.map((v) => 1 + (v - 1) * grown);
+        $('aod').style.transform =
+          `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+        $('aod').style.opacity = 1 - lit;
+        $('dim').style.opacity = 0.085 * lit;
       };
 
-      const drawTaps = createTapGuide({
-        canvas: $('taps'),
-        screen: SCREEN,
-        k: K,
-        taps: [
-          {
-            at: T.tapAccounts,
-            clearBy: T.push,
-            x: centerOf(accounts)[0] + 24,
-            y: centerOf(accounts)[1],
-          },
-          // The row moves away from under it.
-          {
-            at: T.tapSwitch,
-            clearBy: T.toggle,
-            x: sx + 31.5,
-            y: switchOf(thirdBefore)[1] + 14,
-          },
-          { at: T.tapBack, x: centerOf(barButton)[0], y: 107 },
-          {
-            at: T.tapClose,
-            clearBy: T.close,
-            x: centerOf(barButton)[0],
-            y: 107,
-          },
-        ],
+      // The four notifications in the still, newest first (3x px), lifted out
+      // of the phone and shown at about 1.5 times its scale.
+      const CARD = { x: 43, w: 1093, h: 179, pitch: 222, top: 1318, r: 75 };
+      const SCALE = 3.05 / 3;
+      const LEFT = 960 - (CARD.w * SCALE) / 2;
+      const FIRST_TOP = 1200 - 36 - CARD.h * SCALE;
+      const cards = ARRIVE.map((at, i) => {
+        const el = document.createElement('div');
+        el.className = 'card';
+        el.style.zIndex = String(ARRIVE.length - i);
+        const clip = document.createElement('div');
+        clip.className = 'clip';
+        Object.assign(clip.style, {
+          width: `${CARD.w}px`,
+          height: `${CARD.h}px`,
+          borderRadius: `${CARD.r}px`,
+        });
+        const img = document.createElement('img');
+        img.decoding = 'sync';
+        img.alt = '';
+        img.src = 'assets/emoji.png';
+        img.style.left = `${-CARD.x}px`;
+        img.style.top = `${-(CARD.top + (ARRIVE.length - 1 - i) * CARD.pitch)}px`;
+        clip.append(img);
+        el.append(clip);
+        $('cards').append(el);
+        return { el, at, i };
       });
-
+      // The first comes up from under the frame. Each later one rises a single
+      // place from behind the one before it, so it never crosses the others.
+      const arrive = (t) => {
+        for (const { el, at, i } of cards) {
+          const p = seg(t, at, 0.55, CURVES.drawer);
+          const travel = i ? CARD.pitch * SCALE : CARD.h * SCALE + 80;
+          const top = FIRST_TOP - i * CARD.pitch * SCALE + (1 - p) * travel;
+          const size = i ? 0.94 + 0.06 * p : 1;
+          const inset = (CARD.w * SCALE * (1 - size)) / 2;
+          el.style.display = t < at ? 'none' : 'block';
+          el.style.transform = `translate(${LEFT + inset}px, ${top}px) scale(${SCALE * size})`;
+        }
+      };
       const render = (t) => {
-        // 1. Settings -> Manage and back: UIKit's push, the bar's button
-        // crossing in place.
-        const pushed =
-          seg(t, T.push, navPush.duration, CURVES.drawer) -
-          seg(t, T.back, navPush.duration, CURVES.drawer);
-        $('manage').style.transform =
-          `translateX(${Math.round(816 * (1 - pushed))}px)`;
-        $('settings').style.transform =
-          `translateX(${Math.round((816 * navPush.parallax * pushed) / 100)}px)`;
-        $('settings-dim').style.opacity = navPush.dim * pushed;
-        for (const [id, on] of [
-          ['close', 1 - pushed],
-          ['back', pushed],
-        ]) {
-          $(id).style.opacity = on;
-          $(id).style.filter =
-            on > 0.01 && on < 0.99 ? `blur(${6 * (1 - on)}px)` : 'none';
-        }
-        $('press').style.opacity =
-          seg(t, T.tapAccounts, 0.1, CURVES.easeOut) -
-          seg(t, T.tapAccounts + 0.2, 0.15, CURVES.easeOut);
-        // The count is read again while Manage covers it.
-        show('settings-on', t >= T.toggle);
-        $('note').style.opacity =
-          seg(t, T.note, 0.2, CURVES.easeOut) -
-          seg(t, T.noteOff, 0.2, CURVES.easeOut);
-
-        // 2. The wallet's switch: its accounts come on with it, the open
-        // wallet folds and this one unfolds (one accordion, one open at a time).
-        const isFolding = t >= T.toggle && t < T.toggle + 0.6;
-        show('fold', isFolding);
-        show('manage-on', t >= T.toggle + 0.6);
-        if (isFolding) {
-          const done = quick(t, T.toggle);
-          const left = Math.round(risen * (1 - done));
-          $('first-clip').style.height = `${left}px`;
-          $('third-clip').style.height = `${px(unfoldHeight) * done}px`;
-          $('moving').style.transform = `translateY(${left}px)`;
-          const turn = (id, on, from, y = 0) => {
-            $(id).style.opacity = on;
-            $(id).style.transform = `translateY(${y}px) rotate(${from}deg)`;
-          };
-          turn('first-open', 1 - done, -180 * done);
-          turn('first-shut', done, 180 - 180 * done);
-          turn('third-shut', 1 - done, 180 * done, -risen);
-          turn('third-open', done, 180 * done - 180);
-          // The row is at half strength while its wallet is off.
-          $('third').style.opacity = 0.5 + 0.5 * done;
-          const on = seg(t, T.toggle, 0.25, CURVES.easeOut);
-          $('switch-off').style.transform = `translateY(${-risen}px)`;
-          $('switch-on').style.opacity = on;
-          $('switch-thumb').style.transform = `translateX(${22 * K * on}px)`;
-        }
-
-        // 3. The settings close: the sheet goes down, the list under it comes
-        // forward.
-        const isClosing = t >= T.close;
-        show('rest', !isClosing);
-        show('under', isClosing);
-        const gone = sheetDismiss.gone(t, T.close);
-        const { behindScale, behindDim } = sheetDismiss;
-        $('behind').style.transform =
-          gone > 0.999
-            ? 'none'
-            : `scale(${behindScale + (1 - behindScale) * gone})`;
-        // While it moves its corners are the same circles as the sheet's.
-        $('behind').style.clipPath =
-          gone > 0.999
-            ? 'none'
-            : `inset(${px(LIST_TOP)}px 0 0 0 round ${CORNER}px ${CORNER}px 0 0)`;
-        $('list-dim').style.opacity = gone > 0.999 ? 0 : behindDim * (1 - gone);
-        $('sheet').style.transform =
-          `translateY(${Math.round((BOTTOM - SHEET_TOP) * K * gone)}px)`;
-        $('sheet').style.clipPath =
-          `inset(${px(SHEET_TOP)}px 0 0 0 round ${CORNER}px ${CORNER}px 0 0)`;
-        show('sheet', gone < 0.999);
-
-        drawTaps(t);
+        wakeUp(t);
+        $('no-clock').style.opacity = seg(t, ARRIVE[2], 0.3, CURVES.easeOut);
+        arrive(t);
       };
-
       window.__timelines = window.__timelines || {};
-      window.__timelines.main = PrimeStage.mount({
-        end: T.end,
-        onFrame: render,
-      });
+      window.__timelines.main = PrimeStage.mount({ end: END, onFrame: render });
     </script>
   </body>
 </html>

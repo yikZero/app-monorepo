@@ -72,7 +72,7 @@ node development/prime-demo/demo.mjs hf final <feature-id> --date <master 的日
 | `measure.mjs` | `center`（快照里某个 testID / label 的中心）、`ids`（某前缀的 testID 位置，按状态）、`signguard` / `signguard-line`（SignGuard 确认页：按钮、卡片、结果行从像素量） |
 | `capture.sh` | `capture_start <feature-id> '<fixture patch>' [启动参数…]`、`shot`、`press`、`wait_for`、`wait_gone`、`center`、`measure`；退出时关会话、停 Metro 和 fixture 服务 |
 
-演示 App 的启动参数：`-primeDemoViewport top`（393×517 视口，镜头不用动）由 `capture_start` 传，页面在系统自己的 sheet 里时先设 `CAPTURE_VIEWPORT=full`（见 `notifications/capture.sh`）；`-primeDemoStills YES` 让 SignGuard 检查按钮不画流光（合成时由 `beam.js` 画）。
+演示 App 的启动参数：`-primeDemoViewport top`（393×517 视口，镜头不用动）由 `capture_start` 传，页面在系统自己的 sheet 里时先设 `CAPTURE_VIEWPORT=full`（见 `notifications-settings-page/capture.sh`）；`-primeDemoStills YES` 让 SignGuard 检查按钮不画流光（合成时由 `beam.js` 画）。
 
 ## 规范
 

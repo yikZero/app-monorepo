@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1200" />
+    <!-- lib/ is ../_shared plus GSAP, copied in by `hf.mjs` before each run. -->
+    <link rel="stylesheet" href="lib/stage.css" />
+    <script src="lib/gsap.min.js"></script>
+    <script src="lib/stage.js"></script>
+    <script src="lib/motion.js"></script>
+    <script src="lib/taps.js"></script>
+    <!-- Written by capture.sh (measure.mjs ids): where things sit, in pt. -->
+    <script src="assets/layout.js"></script>
+    <style>
+      /* A page's still carries the sheet's rounded corners; a page sliding
+         inside the sheet must not, so they are filled white outside a 48 pt
+         circle (inside iOS's continuous curve). */
+      .corner {
+        position: absolute;
+        top: 143px;
+        width: 100px;
+        height: 100px;
+        background: #fff;
+      }
+      .corner.left {
+        left: 0;
+        mask-image: radial-gradient(
+          circle at 100px 100px,
+          transparent 99px,
+          #000 100px
+        );
+      }
+      .corner.right {
+        right: 0;
+        mask-image: radial-gradient(
+          circle at 0 100px,
+          transparent 99px,
+          #000 100px
+        );
+      }
+      .clip {
+        position: absolute;
+        left: 0;
+        width: 816px;
+        overflow: hidden;
+      }
+      #behind {
+        transform-origin: 408px 123px;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="14"
+      data-width="1920"
+      data-height="1200"
+    >
+      <div class="phone-stroke" data-layout-allow-overflow></div>
+      <div class="phone-body" data-layout-allow-overflow></div>
+      <div id="screen" data-layout-allow-overflow>
+        <!-- At rest: the settings over the notification list. -->
+        <div id="rest" class="full" data-still="2-settings"></div>
+        <!-- Once the settings close: the list coming forward. -->
+        <div id="under" class="layer">
+          <div class="full" data-still="6-list-on"></div>
+          <div id="backdrop" class="fill"></div>
+          <div id="behind" class="layer">
+            <div id="list" class="sprite" data-still="6-list-on"></div>
+            <div id="list-dim" class="fill"></div>
+          </div>
+        </div>
+        <div id="sheet" class="layer">
+          <div id="settings" class="layer">
+            <div class="full" data-still="2-settings"></div>
+            <div id="settings-on" class="full" data-still="5-settings-on"></div>
+            <div class="corner left"></div>
+            <div class="corner right"></div>
+            <div id="note" class="fill"></div>
+            <div id="press" class="fill"></div>
+            <div id="settings-blank" class="fill"></div>
+            <div id="settings-dim" class="fill"></div>
+          </div>
+          <div id="manage" class="layer">
+            <div class="full" data-still="3-manage"></div>
+            <!-- The first wallet folds, the switched one unfolds. -->
+            <div id="fold" class="layer">
+              <div id="fold-blank" class="fill"></div>
+              <div id="first" class="sprite" data-still="4-manage-on"></div>
+              <div id="first-chevron-blank" class="fill"></div>
+              <div id="first-open" class="sprite" data-still="3-manage"></div>
+              <div
+                id="first-shut"
+                class="sprite"
+                data-still="4-manage-on"
+              ></div>
+              <div id="first-clip" class="clip">
+                <div
+                  id="first-accounts"
+                  class="sprite"
+                  data-still="3-manage"
+                ></div>
+              </div>
+              <div id="moving" class="layer">
+                <div id="moving-blank" class="fill"></div>
+                <div id="second" class="sprite" data-still="4-manage-on"></div>
+                <div id="third-clip" class="clip">
+                  <div
+                    id="third-accounts"
+                    class="sprite"
+                    data-still="4-manage-on"
+                  ></div>
+                </div>
+                <div id="third" class="sprite" data-still="4-manage-on"></div>
+                <div id="third-chevron-blank" class="fill"></div>
+                <div id="third-shut" class="sprite" data-still="3-manage"></div>
+                <div
+                  id="third-open"
+                  class="sprite"
+                  data-still="4-manage-on"
+                ></div>
+                <div id="switch-off" class="sprite" data-still="3-manage"></div>
+                <div id="switch-on" class="fill"></div>
+                <div id="switch-thumb" class="fill"></div>
+              </div>
+            </div>
+            <div id="manage-on" class="full" data-still="4-manage-on"></div>
+            <div class="corner left"></div>
+            <div class="corner right"></div>
+            <div id="manage-blank" class="fill"></div>
+          </div>
+          <!-- The bar's glass button stays put while the pages slide. -->
+          <div id="close" class="sprite" data-still="2-settings"></div>
+          <div id="back" class="sprite" data-still="3-manage"></div>
+        </div>
+        <div id="island"></div>
+      </div>
+      <canvas id="taps" width="1920" height="1200"></canvas>
+    </div>
+    <script>
+      const L = globalThis.PRIME_LAYOUT;
+      if (!L) throw new Error('assets/layout.js missing; run hf.mjs capture');
+      const { K, SCREEN, px, place, fill, centerOf } = PrimeStage;
+      const { CURVES, seg, navPush, sheetDismiss, quick } = PrimeMotion;
+      const $ = (id) => document.getElementById(id);
+      PrimeStage.loadStills();
+
+      const rectOf = (state, id) => {
+        const rect = L[state]?.[`notifications-${id}`];
+        if (!rect) throw new Error(`layout.js has no ${id} in ${state}`);
+        return rect;
+      };
+      const FIRST = 'wallet-row-hw-prime-demo-pro2';
+      const accounts = rectOf('2-settings', 'manage-accounts');
+      const first = rectOf('4-manage-on', FIRST);
+      const second = rectOf('4-manage-on', 'wallet-row-hd-1');
+      const third = rectOf('4-manage-on', 'wallet-row-hd-2');
+      const secondBefore = rectOf('3-manage', 'wallet-row-hd-1');
+      const thirdBefore = rectOf('3-manage', 'wallet-row-hd-2');
+      // UIKit's list sheet, and the settings' sheet over it.
+      const LIST_TOP = 59;
+      const SHEET_TOP = 69;
+      const BOTTOM = 852;
+      const HEADER = 139;
+      const CORNER = 100;
+
+      const foldTop = first[1] + first[3];
+      const foldHeight = secondBefore[1] - foldTop;
+      const risen = px(thirdBefore[1]) - px(third[1]);
+
+      const white = '#fff';
+      const show = (id, isShown) => {
+        $(id).style.display = isShown ? 'block' : 'none';
+      };
+      const solid = (id, rect, color, radius) => {
+        fill($(id), rect, color, radius);
+        $(id).style.opacity = 1;
+      };
+      const barButton = [8, 77, 62, 61];
+      solid('settings-blank', barButton, white);
+      solid('manage-blank', barButton, white);
+      place($('close'), barButton);
+      place($('back'), barButton);
+      fill($('settings-dim'), [0, HEADER, 393, BOTTOM - HEADER], '#000');
+      // A row's own looks: pressed ($bgActive) and hover ($bgHover), $3 corners.
+      fill($('press'), accounts, 'rgba(0, 0, 0, 0.09)', 12);
+      fill($('note'), accounts, 'rgba(0, 0, 0, 0.059)', 12);
+
+      solid('fold-blank', [0, HEADER, 393, BOTTOM - HEADER], white);
+      place($('first'), first);
+      const chevron = ([, y]) => [20, y + 16, 24, 24];
+      solid('first-chevron-blank', chevron(first), white);
+      place($('first-open'), chevron(first));
+      place($('first-shut'), chevron(first));
+      // A clip's sprite keeps the still's coordinates inside it.
+      const clip = (id, spriteId, top, height) => {
+        place($(spriteId), [0, top, 393, height]);
+        $(id).style.top = `${px(top)}px`;
+        $(spriteId).style.top = 0;
+      };
+      clip('first-clip', 'first-accounts', foldTop, foldHeight);
+      // From here down in the places of the end state, moved by `risen`.
+      const line = 1;
+      solid(
+        'moving-blank',
+        [0, second[1] - line, 393, BOTTOM - second[1] + line],
+        white,
+      );
+      place($('second'), [
+        0,
+        second[1] - line,
+        393,
+        third[1] - second[1] + line,
+      ]);
+      place($('third'), third);
+      const unfoldTop = third[1] + third[3];
+      const unfoldHeight = BOTTOM - unfoldTop;
+      clip('third-clip', 'third-accounts', unfoldTop, unfoldHeight);
+      solid('third-chevron-blank', chevron(third), white);
+      place($('third-shut'), chevron(thirdBefore));
+      place($('third-open'), chevron(third));
+      // The native switch: 63 x 28, its thumb 37 x 24 and 2 pt in.
+      const switchOf = ([, y]) => [310, y + 8, 63, 28];
+      const [sx, sy] = switchOf(third);
+      place($('switch-off'), switchOf(thirdBefore), 14);
+      fill($('switch-on'), switchOf(third), '#1ca50f', 14);
+      solid('switch-thumb', [sx + 2, sy + 2, 37, 24], white, 12);
+
+      solid('backdrop', [0, LIST_TOP, 393, BOTTOM - LIST_TOP], '#ccc');
+      place($('list'), [0, LIST_TOP, 393, BOTTOM - LIST_TOP]);
+      fill($('list-dim'), [0, LIST_TOP, 393, BOTTOM - LIST_TOP], '#000');
+
+      // Beats (seconds). The camera never moves.
+      const T = {
+        tapAccounts: 3.2,
+        push: 3.45,
+        tapSwitch: 5.2,
+        toggle: 5.45,
+        tapBack: 7.7,
+        back: 7.85,
+        note: 8.5,
+        noteOff: 9.8,
+        tapClose: 10.2,
+        close: 10.45,
+        end: 14,
+      };
+
+      const drawTaps = createTapGuide({
+        canvas: $('taps'),
+        screen: SCREEN,
+        k: K,
+        taps: [
+          {
+            at: T.tapAccounts,
+            clearBy: T.push,
+            x: centerOf(accounts)[0] + 24,
+            y: centerOf(accounts)[1],
+          },
+          // The row moves away from under it.
+          {
+            at: T.tapSwitch,
+            clearBy: T.toggle,
+            x: sx + 31.5,
+            y: switchOf(thirdBefore)[1] + 14,
+          },
+          { at: T.tapBack, x: centerOf(barButton)[0], y: 107 },
+          {
+            at: T.tapClose,
+            clearBy: T.close,
+            x: centerOf(barButton)[0],
+            y: 107,
+          },
+        ],
+      });
+
+      const render = (t) => {
+        // 1. Settings -> Manage and back: UIKit's push, the bar's button
+        // crossing in place.
+        const pushed =
+          seg(t, T.push, navPush.duration, CURVES.drawer) -
+          seg(t, T.back, navPush.duration, CURVES.drawer);
+        $('manage').style.transform =
+          `translateX(${Math.round(816 * (1 - pushed))}px)`;
+        $('settings').style.transform =
+          `translateX(${Math.round((816 * navPush.parallax * pushed) / 100)}px)`;
+        $('settings-dim').style.opacity = navPush.dim * pushed;
+        for (const [id, on] of [
+          ['close', 1 - pushed],
+          ['back', pushed],
+        ]) {
+          $(id).style.opacity = on;
+          $(id).style.filter =
+            on > 0.01 && on < 0.99 ? `blur(${6 * (1 - on)}px)` : 'none';
+        }
+        $('press').style.opacity =
+          seg(t, T.tapAccounts, 0.1, CURVES.easeOut) -
+          seg(t, T.tapAccounts + 0.2, 0.15, CURVES.easeOut);
+        // The count is read again while Manage covers it.
+        show('settings-on', t >= T.toggle);
+        $('note').style.opacity =
+          seg(t, T.note, 0.2, CURVES.easeOut) -
+          seg(t, T.noteOff, 0.2, CURVES.easeOut);
+
+        // 2. The wallet's switch: its accounts come on with it, the open
+        // wallet folds and this one unfolds (one accordion, one open at a time).
+        const isFolding = t >= T.toggle && t < T.toggle + 0.6;
+        show('fold', isFolding);
+        show('manage-on', t >= T.toggle + 0.6);
+        if (isFolding) {
+          const done = quick(t, T.toggle);
+          const left = Math.round(risen * (1 - done));
+          $('first-clip').style.height = `${left}px`;
+          $('third-clip').style.height = `${px(unfoldHeight) * done}px`;
+          $('moving').style.transform = `translateY(${left}px)`;
+          const turn = (id, on, from, y = 0) => {
+            $(id).style.opacity = on;
+            $(id).style.transform = `translateY(${y}px) rotate(${from}deg)`;
+          };
+          turn('first-open', 1 - done, -180 * done);
+          turn('first-shut', done, 180 - 180 * done);
+          turn('third-shut', 1 - done, 180 * done, -risen);
+          turn('third-open', done, 180 * done - 180);
+          // The row is at half strength while its wallet is off.
+          $('third').style.opacity = 0.5 + 0.5 * done;
+          const on = seg(t, T.toggle, 0.25, CURVES.easeOut);
+          $('switch-off').style.transform = `translateY(${-risen}px)`;
+          $('switch-on').style.opacity = on;
+          $('switch-thumb').style.transform = `translateX(${22 * K * on}px)`;
+        }
+
+        // 3. The settings close: the sheet goes down, the list under it comes
+        // forward.
+        const isClosing = t >= T.close;
+        show('rest', !isClosing);
+        show('under', isClosing);
+        const gone = sheetDismiss.gone(t, T.close);
+        const { behindScale, behindDim } = sheetDismiss;
+        $('behind').style.transform =
+          gone > 0.999
+            ? 'none'
+            : `scale(${behindScale + (1 - behindScale) * gone})`;
+        // While it moves its corners are the same circles as the sheet's.
+        $('behind').style.clipPath =
+          gone > 0.999
+            ? 'none'
+            : `inset(${px(LIST_TOP)}px 0 0 0 round ${CORNER}px ${CORNER}px 0 0)`;
+        $('list-dim').style.opacity = gone > 0.999 ? 0 : behindDim * (1 - gone);
+        $('sheet').style.transform =
+          `translateY(${Math.round((BOTTOM - SHEET_TOP) * K * gone)}px)`;
+        $('sheet').style.clipPath =
+          `inset(${px(SHEET_TOP)}px 0 0 0 round ${CORNER}px ${CORNER}px 0 0)`;
+        show('sheet', gone < 0.999);
+
+        drawTaps(t);
+      };
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines.main = PrimeStage.mount({
+        end: T.end,
+        onFrame: render,
+      });
+    </script>
+  </body>
+</html>

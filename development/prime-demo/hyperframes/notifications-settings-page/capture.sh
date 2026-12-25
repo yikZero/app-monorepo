@@ -5,7 +5,7 @@
 #
 # UIKit draws the sheets, so the scene runs at full height.
 #
-#   node development/prime-demo/hyperframes/_shared/hf.mjs capture notifications
+#   node development/prime-demo/hyperframes/_shared/hf.mjs capture notifications-settings-page
 source "$(dirname "$0")/../_shared/capture.sh"
 CAPTURE_VIEWPORT=full
 capture_start notifications ''
