@@ -17,9 +17,10 @@
       top: `${top}px`,
       width: `${px(x + w) - left}px`,
       height: `${px(y + h) - top}px`,
-      backgroundPosition: `${-left}px ${-top}px`,
       borderRadius: `${px(radius)}px`,
     });
+    el.style.setProperty('--still-left', `${-left}px`);
+    el.style.setProperty('--still-top', `${-top}px`);
   };
   // A flat fill over [x, y, w, h], hidden until the timeline shows it.
   const fill = (el, rect, color, radius) => {
@@ -28,10 +29,18 @@
   };
   const centerOf = ([x, y, w, h]) => [x + w / 2, y + h / 2];
 
-  // Every [data-still] element shows assets/<name>.png.
+  // Every [data-still] element shows assets/<name>.png. An <img> that decodes
+  // in step with painting: a CSS background decodes on its own time, and a
+  // layer repainted mid-transition (scaled, rotated) then comes out blank in
+  // a frame now and then.
   const loadStills = () => {
     document.querySelectorAll('[data-still]').forEach((el) => {
-      el.style.backgroundImage = `url("assets/${el.dataset.still}.png")`;
+      const img = document.createElement('img');
+      img.className = 'still';
+      img.decoding = 'sync';
+      img.alt = '';
+      img.src = `assets/${el.dataset.still}.png`;
+      el.prepend(img);
     });
   };
 

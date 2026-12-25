@@ -17,11 +17,11 @@
 | Bulk copy addresses | `prime-feature-bulk-copy-addresses-20260529.mp4` | 2026-05-29 | 9 月以前外部制作 | `bulkCopyAddresses`：BulkCopyAddresses 页（也在钱包「更多」里） | `bulk_copy_addresses_poster.png` | 看起来一致 |
 | Export transaction history | `prime-feature-history-export-20260721.mp4` | 2026-07-21 | 9 月以前外部制作 | `historyExport`：BulkExportHistory 页（也在首页 History 设置里） | `history_export_poster.png` | 可能过时 |
 | AI translation | `prime-feature-ai-translation-20260529.mp4` | 2026-05-29 | 9 月以前外部制作 | `browser`：浏览器 tab；网页工具栏的翻译 | `ai_translation_poster.png` | 可能过时 |
-| Priority support | `prime-feature-priority-support-20261214.mp4` | 2026-12-14 | HyperFrames（`hyperframes/priority-support`） | `support`：客服（Intercom） | `priority_support_poster.png` | 当前 |
+| Priority support | `prime-feature-priority-support-20261214.mp4` | 2026-12-14 | HyperFrames（`hyperframes/priority-support`） | `support`：客服（Intercom） | `priority_support_poster.png` | 首页下半部分已变（#15334 加了 OneKey Sifu 卡片，2026-12-25 重截时发现），对话部分没有逐页核对 |
 
 「9 月以前外部制作」指这套工具出现（2026-09）之前做的视频：仓库里没有它们的场景、fixture 和工程，只能整条重做，不能重渲染。
 
-提高通知上限（Increase notification limit，`EPrimeFeatures.Notifications`）的视频在做：HyperFrames（`hyperframes/notifications`，场景 `scenes/notifications`），2026-12-25 出了关键帧，截图来自 `upstream/x` 的 `c7b370d53e`（设置页 #15230，列表 #14982），还没有母版和上传版。
+提高通知上限（Increase notification limit，`EPrimeFeatures.Notifications`）的 `prime-feature-notifications-20261225.mp4`（HyperFrames，`hyperframes/notifications`，场景 `scenes/notifications`）已出上传版，截图来自 `upstream/x` 的 `c7b370d53e`（设置页 #15230，列表 #14982）。还没上传 CDN，代码里也还没引用：这个权益现在用图标，要另开 PR 加视频和封面 `notifications_poster.png`。
 
 交易安全检查的新版 `prime-feature-transaction-security-check-20261214.mp4`（HyperFrames，`hyperframes/transaction-security-check`）已交给运维上传，代码里还没换：要另开 PR 改文件名日期、换封面。
 

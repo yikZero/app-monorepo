@@ -1,5 +1,15 @@
 # Prime 演示视频验收
 
+## 提高通知上限：上传版（2026-12-25）
+
+分支 `yikzero/prime-video-notifications`，Yik 选了方案 A（设置页 20/100 → 打开 Trading 钱包 → 36/100 → 通知列表）。母版 `output/hyperframes/notifications/2026-12-25T09-40-45/master.mp4`，420 帧 / 14.000 秒。
+
+- 第一次渲染有空白帧：关闭设置页时第 319 帧整个列表是灰的，再渲一次换成第 166、318 帧。原因是 CSS 背景图异步解码，公共层 `stage.js` / `stage.css` 改成 `<img decoding="sync">`，之后同一时间线重复渲染 MP4 字节一致，逐帧差分没有孤立的突变帧。
+- 公共层改动对另两个视频：重截后用新旧两版公共层各渲一次，交易安全检查 PSNR 平均 58.9 / 最低 54.7 dB，客服优先平均 61.1 / 最低 55.9 dB，不再逐帧相同，肉眼无差别。要逐字节复现已交付的母版，用改动前的公共层。
+- 点击提示：三处在页面开始动之前淡完（原来残留在移动后的开关和列表上），开关和关闭两下提前 0.1 秒。
+- 交付目录 `output/hyperframes/notifications/final/`：`prime-feature-notifications-20261225.mp4` 480,722 字节（H.264 High L5.0、1920×1200、30fps、yuv420p tv、BT.709 三项、无音轨、moov 在 mdat 前）；`notifications_poster.png` 242,894 字节（第 390 帧）；`prime-notifications-20261225.zip` 445,798 字节，只含 mp4，解压后 sha256 一致。
+- 上传版对母版逐帧：SSIM 最低 0.9974（返回途中），PSNR 最低 45.5 dB。
+
 ## HyperFrames 公共层和分支收拢（2026-12-15）
 
 - 分支：`yikzero/prime-video-priority-support`、`yikzero/prime-video-transaction-security-check` 用 `--no-ff` 签名 merge 回 `yikzero/prime-video-kit`，再 merge 2026-12-15 的 `upstream/x`（带进 iOS 小组件的 Swift 改动；`doctor record` 显示 `.app` 与 Podfile.lock 仍一致，没重建）。

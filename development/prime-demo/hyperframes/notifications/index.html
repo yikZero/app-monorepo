@@ -236,13 +236,13 @@
       const T = {
         tapAccounts: 3.2,
         push: 3.45,
-        tapSwitch: 5.3,
+        tapSwitch: 5.2,
         toggle: 5.45,
         tapBack: 7.7,
         back: 7.85,
         note: 8.5,
         noteOff: 9.8,
-        tapClose: 10.3,
+        tapClose: 10.2,
         close: 10.45,
         end: 14,
       };
@@ -254,21 +254,21 @@
         taps: [
           {
             at: T.tapAccounts,
-            clearBy: T.push + 0.15,
+            clearBy: T.push,
             x: centerOf(accounts)[0] + 24,
             y: centerOf(accounts)[1],
           },
           // The row moves away from under it.
           {
             at: T.tapSwitch,
-            clearBy: T.toggle + 0.2,
+            clearBy: T.toggle,
             x: sx + 31.5,
             y: switchOf(thirdBefore)[1] + 14,
           },
           { at: T.tapBack, x: centerOf(barButton)[0], y: 107 },
           {
             at: T.tapClose,
-            clearBy: T.close + 0.15,
+            clearBy: T.close,
             x: centerOf(barButton)[0],
             y: 107,
           },

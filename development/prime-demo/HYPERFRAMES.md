@@ -50,7 +50,7 @@ node development/prime-demo/demo.mjs hf final <feature-id> --date <master 的日
 
 `final` 把上传版和封面按 App 的命名放进 `output/hyperframes/<id>/final/`，再打一个只含 mp4 的 zip（交运维传 CDN；封面打包在 App 里，跟改引用的 PR 走），打印大小、sha256 和 ffprobe 参数。命名对不上 `primeFeatureIntroUtils.ts` 时会警告，以代码为准。
 
-渲染确定：同一份截图和时间线，同一 GPU 模式下渲染两次 MP4 字节一致（`--no-browser-gpu` 的软件渲染和默认 GPU 模式不同，PSNR 约 53 dB）。
+渲染确定：同一份截图和时间线，同一 GPU 模式下渲染两次 MP4 字节一致（`--no-browser-gpu` 的软件渲染和默认 GPU 模式不同，PSNR 约 53 dB）。两次渲染的 MD5 不同就是有帧没画全，要查，不要重渲碰运气。静态图因此用 `<img decoding="sync">`：以前的 CSS 背景图异步解码，图层缩放、旋转时偶尔整层空白一帧，关键帧抽查看不出来。
 
 ## 新视频
 
