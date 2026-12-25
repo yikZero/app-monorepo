@@ -66,13 +66,13 @@ node development/prime-demo/demo.mjs hf final <feature-id> --date <master 的日
 | --- | --- |
 | `stage.css` | `#root`、`.phone-stroke`、`.phone-body`、`#screen`、`#island`、`#taps`，以及 `.full`（整张截图）、`.layer`（全屏空层）、`.sprite`（截图里原位的一块）、`.fill`（纯色层） |
 | `stage.js` | `PrimeStage`：`K`（px/pt）、`SCREEN`、`px`、`place(el, rect, radius)`、`fill(el, rect, color, radius)`、`centerOf`、`loadStills()`、`mount({ end, onFrame, timeline })`（返回时间轴，页面自己登记到 `window.__timelines.main`，HyperFrames 的 lint 在页面里找这一句） |
-| `motion.js` | `PrimeMotion.CURVES`（easeOut、drawer、demoSheet、signGuardGrow、fadeIn、cross、outQuad）、`seg(t, start, duration, ease)`、`demoSheet`（弹出 420 ms、变高 300 ms、遮罩 0.2）、`signGuardCard(t, start, button, card, scale)`、`signGuardPush(t, push, back, scale)`、`navPush`；全局 `cubicBezier` |
+| `motion.js` | `PrimeMotion.CURVES`（easeOut、drawer、demoSheet、signGuardGrow、fadeIn、cross、outQuad）、`seg(t, start, duration, ease)`、`demoSheet`（弹出 420 ms、变高 300 ms、遮罩 0.2）、`signGuardCard(t, start, button, card, scale)`、`signGuardPush(t, push, back, scale)`、`navPush`、`sheetDismiss`（上层 sheet 收起、下层回到前面）、`quick(t, start)`（Tamagui 原生 `quick`：折叠、箭头、行透明度）；全局 `cubicBezier` |
 | `taps.js` | `createTapGuide({ canvas, taps, screen, k })`，`taps` 每项 `{ at, x, y, clearBy? }`（pt）；`clearBy` 让提示在有东西长到它下面之前淡完 |
 | `beam.js` | `createSignGuardBeam({ canvas, width, height, scale, on, off })`：产品 Web 版的画法，光晕按手机原生版（12 pt 描边 + blur 5） |
 | `measure.mjs` | `center`（快照里某个 testID / label 的中心）、`ids`（某前缀的 testID 位置，按状态）、`signguard` / `signguard-line`（SignGuard 确认页：按钮、卡片、结果行从像素量） |
 | `capture.sh` | `capture_start <feature-id> '<fixture patch>' [启动参数…]`、`shot`、`press`、`wait_for`、`wait_gone`、`center`、`measure`；退出时关会话、停 Metro 和 fixture 服务 |
 
-演示 App 的启动参数：`-primeDemoViewport top`（393×517 视口，镜头不用动）由 `capture_start` 固定传；`-primeDemoStills YES` 让 SignGuard 检查按钮不画流光（合成时由 `beam.js` 画）。
+演示 App 的启动参数：`-primeDemoViewport top`（393×517 视口，镜头不用动）由 `capture_start` 传，页面在系统自己的 sheet 里时先设 `CAPTURE_VIEWPORT=full`（见 `notifications/capture.sh`）；`-primeDemoStills YES` 让 SignGuard 检查按钮不画流光（合成时由 `beam.js` 画）。
 
 ## 规范
 

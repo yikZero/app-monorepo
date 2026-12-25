@@ -37,7 +37,9 @@ trap _capture_cleanup EXIT
 # capture_start <feature-id> <fixture patch> [launch args...]
 # Writes assets to the calling video's assets/ ($OUT). The patch is a JS
 # statement run with `fixture` bound to features/<feature-id>/fixture.json,
-# e.g. stretching a delay so an in-between state can be shot.
+# e.g. stretching a delay so an in-between state can be shot. Set
+# CAPTURE_VIEWPORT=full before it for a scene in UIKit's own sheets: the video
+# still shows only their top 497 pt.
 capture_start() {
   local feature="$1" patch="$2"
   shift 2
@@ -86,7 +88,7 @@ capture_start() {
   for arg in -detoxDisableTouchIndicators YES \
     -RCT_jsLocation "localhost:$METRO_PORT" \
     -primeDemoFixtureOrigin "http://localhost:$FIXTURE_PORT" \
-    -primeDemoViewport top "$@"; do
+    -primeDemoViewport "${CAPTURE_VIEWPORT:-top}" "$@"; do
     launch_args+=(--launch-args "$arg")
   done
   agent-device open so.onekey.wallet --platform ios --udid "$UDID" \

@@ -21,6 +21,8 @@
 
 「9 月以前外部制作」指这套工具出现（2026-09）之前做的视频：仓库里没有它们的场景、fixture 和工程，只能整条重做，不能重渲染。
 
+提高通知上限（Increase notification limit，`EPrimeFeatures.Notifications`）的视频在做：HyperFrames（`hyperframes/notifications`，场景 `scenes/notifications`），2026-12-25 出了关键帧，截图来自 `upstream/x` 的 `c7b370d53e`（设置页 #15230，列表 #14982），还没有母版和上传版。
+
 交易安全检查的新版 `prime-feature-transaction-security-check-20261214.mp4`（HyperFrames，`hyperframes/transaction-security-check`）已交给运维上传，代码里还没换：要另开 PR 改文件名日期、换封面。
 
 ## 8 个旧视频和当前 x

@@ -67,7 +67,8 @@ const fixtureServices = {
   simpleDb: new Proxy(
     {},
     {
-      get: () => createService(),
+      // A scene answers for one entity under 'simpleDb.<entity>'.
+      get: (_target, prop) => createService({}, `simpleDb.${String(prop)}`),
     },
   ),
 };
