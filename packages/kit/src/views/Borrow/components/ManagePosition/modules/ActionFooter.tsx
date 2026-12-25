@@ -14,7 +14,6 @@ import { Keyboard } from 'react-native';
 
 import { Stack, YStack } from '@onekeyhq/components';
 import type { IButtonProps } from '@onekeyhq/components';
-import { PercentageStageOnKeyboard } from '@onekeyhq/kit/src/components/PercentageStageOnKeyboard';
 import { useEarnDesktopHomeCopy } from '@onekeyhq/kit/src/views/Earn/components/desktopHome/earnDesktopHomeCopy';
 import {
   EarnFeeShortReason,
@@ -52,7 +51,6 @@ import {
   appEventBus,
 } from '@onekeyhq/shared/src/eventBus/appEventBus';
 import { ETranslations } from '@onekeyhq/shared/src/locale';
-import platformEnv from '@onekeyhq/shared/src/platformEnv';
 import accountUtils from '@onekeyhq/shared/src/utils/accountUtils';
 
 import { BorrowTestIDs } from '../../../testIDs';
@@ -72,7 +70,6 @@ const ACTION_LABEL_MAP: Record<IBorrowActionType, ETranslations> = {
 export function ActionFooter({
   isInModalContext: isInModalContextProp,
   beforeFooter,
-  isAmountFocused,
   ownerCapability,
   autoSubmitKey,
   autoSubmitAmount,
@@ -83,7 +80,8 @@ export function ActionFooter({
   const earnCopy = useEarnDesktopHomeCopy();
   const intl = useIntl();
   const isCompact = useContext(EarnFormCompactContext);
-  const { state, actions, actionResult, approval } = useManagePositionContext();
+  const { state, actions, actionResult, approval, amountKeypad } =
+    useManagePositionContext();
   const {
     action,
     actionLabel: actionLabelProp,
@@ -106,7 +104,7 @@ export function ActionFooter({
     transactionConfirmationLoading,
   } = actionResult;
 
-  const { onSubmit, onSelectPercentageStage, setSubmitting } = actions;
+  const { onSubmit, setSubmitting } = actions;
   const {
     approving,
     isFormInteractionLocked,
@@ -343,9 +341,11 @@ export function ActionFooter({
     return showLiquidationRiskDialog(intl);
   }, [action, intl, riskOfLiquidationAlert]);
 
+  const { blurAmount } = amountKeypad;
   // Handle submit with liquidation risk check for borrow
   const handleSubmit = useCallback(async () => {
     try {
+      blurAmount();
       Keyboard.dismiss();
 
       const confirmed = await confirmBorrowLiquidationRisk();
@@ -363,6 +363,7 @@ export function ActionFooter({
       setSubmitting(false);
     }
   }, [
+    blurAmount,
     confirmBorrowLiquidationRisk,
     ensureReadyToSubmit,
     onSubmit,
@@ -377,6 +378,7 @@ export function ActionFooter({
       return;
     }
     if (shouldApprove) {
+      blurAmount();
       Keyboard.dismiss();
       const confirmed = await confirmBorrowLiquidationRisk();
       if (!confirmed) {
@@ -389,6 +391,7 @@ export function ActionFooter({
   }, [
     checkAmountLoading,
     checkIntent,
+    blurAmount,
     confirmBorrowLiquidationRisk,
     handleSubmit,
     isFeeShort,
@@ -626,20 +629,8 @@ export function ActionFooter({
         progress={waysProgress}
         confirmText={confirmText}
         confirmButtonProps={confirmButtonProps}
-        keyboardStage={
-          platformEnv.isNativeIOSPhone ? null : (
-            <PercentageStageOnKeyboard
-              isAmountFocused={
-                Boolean(isAmountFocused) &&
-                !isDisabled &&
-                !isFormInteractionLocked
-              }
-              onSelectPercentageStage={
-                isFormInteractionLocked ? undefined : onSelectPercentageStage
-              }
-            />
-          )
-        }
+        keypad={amountKeypad.keypad}
+        keypadRaised={amountKeypad.keypadRaised}
       />
     </>
   );

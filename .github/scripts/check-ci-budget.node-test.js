@@ -5,6 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
+const YAML = require('yaml');
+
 const { checkCiBudget } = require('./check-ci-budget');
 
 function createFixture(t, files) {
@@ -53,6 +55,74 @@ test('passes on the real repository workflows', () => {
   assert.deepEqual(errors, []);
 });
 
+for (const platform of ['ios-simulator', 'android']) {
+  test(`protects ${platform} dev shell queues and requires a successful exact-tag miss before building`, (t) => {
+    const relPath = `.github/workflows/mobile-dev-shell-${platform}.yml`;
+    const source = fs.readFileSync(
+      path.join(__dirname, '../..', relPath),
+      'utf8',
+    );
+    const root = createFixture(t, {
+      '.github/workflows/dev-artifacts-dispatch.yml': `
+name: Dispatch
+on:
+  push:
+    branches: [x]
+jobs:
+  shell:
+    uses: ./${relPath}
+`,
+      [relPath]: source,
+    });
+    assert.deepEqual(checkCiBudget(root).errors, []);
+    const mutations = {
+      'workflow groups only by ref': ({ concurrency }) => {
+        concurrency.group = `shell-\${{ github.ref }}`;
+      },
+      'workflow cancels running builds': ({ concurrency }) => {
+        concurrency['cancel-in-progress'] = true;
+      },
+      'Linux lookup loses the supplied tag': ({ jobs }) => {
+        delete jobs.resolve.steps.find(({ id }) => id === 'shell').env
+          .EXPECTED_SHELL_TAG;
+      },
+      'Linux lookup no longer gates the build job': (_doc, build) => {
+        build.if = 'always()';
+      },
+      'build queue can replace distinct tags sharing a compatible shell': (
+        _doc,
+        build,
+      ) => {
+        delete build.concurrency.queue;
+      },
+      'build recheck swallows lookup failures': (_doc, build) => {
+        build.steps.find(({ id }) => id === 'shell')['continue-on-error'] =
+          true;
+      },
+      'native install proceeds after a lookup failure': (_doc, build) => {
+        build.steps.find(({ name }) =>
+          ['Install Dep', 'Install dependencies'].includes(name),
+        ).if = 'always()';
+      },
+      'publishing no longer requires x': (_doc, build) => {
+        build.steps.find(({ name }) => name.startsWith('Publish ')).if =
+          "steps.shell.outputs.exists == 'false'";
+      },
+    };
+    for (const [description, mutate] of Object.entries(mutations)) {
+      const parsed = YAML.parse(source);
+      mutate(parsed, parsed.jobs[`build-${platform}-dev-shell`]);
+      fs.writeFileSync(path.join(root, relPath), YAML.stringify(parsed));
+      assert.ok(
+        checkCiBudget(root).errors.some((error) =>
+          error.includes('DevShell queue'),
+        ),
+        description,
+      );
+    }
+  });
+}
+
 test('rejects removing snapshot mode or enabling check-cache on core PR workflows', (t) => {
   const root = createFixture(t, {
     '.github/workflows/lint.yml': `
@@ -99,6 +169,54 @@ jobs:
   assert.ok(
     errors.some((e) => e.includes('unauthorized pull_request-to-x trigger')),
   );
+});
+
+test('guards release-ota-base-archive push-to-x trigger to approval paths, protected branches, and Linux runners', (t) => {
+  const relPath = '.github/workflows/release-ota-base-archive.yml';
+  const source = fs.readFileSync(
+    path.join(__dirname, '../..', relPath),
+    'utf8',
+  );
+  const root = createFixture(t, { [relPath]: source });
+  assert.deepEqual(checkCiBudget(root).errors, []);
+
+  const mutations = {
+    'drops paths filter on push': (doc) => {
+      delete doc.on.push.paths;
+    },
+    'broadens paths filter beyond approval JSON': (doc) => {
+      doc.on.push.paths = ['.github/ota-base-approvals/**'];
+    },
+    'adds extra path to push filter': (doc) => {
+      doc.on.push.paths.push('packages/**');
+    },
+    'broadens branches to include hotfix/*': (doc) => {
+      doc.on.push.branches.push('hotfix/*');
+    },
+    'switches archive-base to macOS runner': (doc) => {
+      doc.jobs['archive-base']['runs-on'] = 'macos-26';
+    },
+    'switches resolve-targets to Windows runner': (doc) => {
+      doc.jobs['resolve-targets']['runs-on'] = 'windows-2022';
+    },
+    'drops github.ref_protected guard on resolve-targets': (doc) => {
+      doc.jobs['resolve-targets'].if = "github.event_name == 'push'";
+    },
+    'drops protected publish environment on archive-base': (doc) => {
+      delete doc.jobs['archive-base'].environment;
+    },
+  };
+
+  for (const [description, mutate] of Object.entries(mutations)) {
+    const parsed = YAML.parse(source);
+    mutate(parsed);
+    fs.writeFileSync(path.join(root, relPath), YAML.stringify(parsed));
+    const { errors } = checkCiBudget(root);
+    assert.ok(
+      errors.some((e) => e.includes('OTA base archive push-to-x trigger')),
+      `expected CI budget rejection when mutation: ${description}`,
+    );
+  }
 });
 
 test('rejects duplicate reusable-workflow concurrency groups with cancel-in-progress', (t) => {

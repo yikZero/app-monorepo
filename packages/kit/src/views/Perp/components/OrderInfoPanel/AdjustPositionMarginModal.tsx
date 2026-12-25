@@ -39,6 +39,7 @@ import {
 } from '../PerpDialogLayout';
 import { PerpKeyboardAwareDialogContent } from '../PerpKeyboardAwareDialogContent';
 import { TradingGuardWrapper } from '../TradingGuardWrapper';
+import { getSizeKeypadShortcuts } from '../TradingPanel/inputs/sizeKeypadShortcuts';
 import { TradingFormInput } from '../TradingPanel/inputs/TradingFormInput';
 
 import type { IntlShape } from 'react-intl';
@@ -191,25 +192,21 @@ const AdjustPositionMarginForm = memo(
     }, []);
 
     const handleAmountChange = useCallback((value: string) => {
-      if (value === '' || validateSizeInput(value, 2)) {
-        setAmount(value);
-      }
+      if (!validateSizeInput(value, 2)) return false;
+      setAmount(value);
     }, []);
 
+    const maxAmount = action === 'add' ? maxAdd : maxRemove;
     const handleMaxPress = useCallback(() => {
-      const maxValue = action === 'add' ? maxAdd : maxRemove;
-      setAmount(maxValue.decimalPlaces(2, BigNumber.ROUND_DOWN).toFixed(2));
-    }, [action, maxAdd, maxRemove]);
+      handleAmountChange(maxAmount.toFixed(2, BigNumber.ROUND_DOWN));
+    }, [handleAmountChange, maxAmount]);
 
     const isValidAmount = useMemo(() => {
       const amountBN = new BigNumber(amount || '0');
       if (amountBN.isNaN() || amountBN.lte(0)) return false;
 
-      if (action === 'add') {
-        return amountBN.lte(maxAdd);
-      }
-      return amountBN.lte(maxRemove);
-    }, [amount, action, maxAdd, maxRemove]);
+      return amountBN.lte(maxAmount);
+    }, [amount, maxAmount]);
 
     const handleSubmit = useCallback(async () => {
       if (
@@ -285,7 +282,24 @@ const AdjustPositionMarginForm = memo(
       />
     );
 
-    return (
+    const confirmButton = (
+      <TradingGuardWrapper buttonSize={dialogButtonSize}>
+        <Button
+          testID="perp-btn"
+          size={dialogButtonSize}
+          variant="primary"
+          onPress={handleSubmit}
+          disabled={!isValidAmount || isSubmitting}
+          loading={isSubmitting}
+        >
+          {intl.formatMessage({
+            id: ETranslations.global_confirm,
+          })}
+        </Button>
+      </TradingGuardWrapper>
+    );
+
+    const renderForm = (actionPinned: boolean) => (
       <YStack flex={1}>
         <YStack flex={1} gap="$4" pb={platformEnv.isNative ? '$6' : '$4'}>
           {/* Position Info */}
@@ -335,6 +349,12 @@ const AdjustPositionMarginForm = memo(
               })}
               value={amount}
               onChange={handleAmountChange}
+              keypadShortcuts={getSizeKeypadShortcuts({
+                intl,
+                maxAmount,
+                decimals: 2,
+                onAmountChange: handleAmountChange,
+              })}
               customSuffix={customSuffix}
               placeholder="0.00"
               keyboardType="decimal-pad"
@@ -353,15 +373,10 @@ const AdjustPositionMarginForm = memo(
               </SizableText>
               <XStack gap="$1" alignItems="center">
                 <SizableText size="$bodyMdMedium">
-                  {numberFormat(
-                    (action === 'add' ? maxAdd : maxRemove)
-                      .decimalPlaces(2, BigNumber.ROUND_DOWN)
-                      .toFixed(2),
-                    {
-                      formatter: 'value',
-                      formatterOptions: { currency: '$' },
-                    },
-                  )}
+                  {numberFormat(maxAmount.toFixed(2, BigNumber.ROUND_DOWN), {
+                    formatter: 'value',
+                    formatterOptions: { currency: '$' },
+                  })}
                 </SizableText>
                 <SizableText
                   size="$bodyMd"
@@ -377,21 +392,16 @@ const AdjustPositionMarginForm = memo(
           </YStack>
         </YStack>
 
-        <TradingGuardWrapper buttonSize={dialogButtonSize}>
-          <Button
-            testID="perp-btn"
-            size={dialogButtonSize}
-            variant="primary"
-            onPress={handleSubmit}
-            disabled={!isValidAmount || isSubmitting}
-            loading={isSubmitting}
-          >
-            {intl.formatMessage({
-              id: ETranslations.global_confirm,
-            })}
-          </Button>
-        </TradingGuardWrapper>
+        {actionPinned ? null : confirmButton}
       </YStack>
+    );
+
+    return (
+      <PerpKeyboardAwareDialogContent
+        keypadAction={tradingUiMode === 'simple' ? undefined : confirmButton}
+      >
+        {renderForm}
+      </PerpKeyboardAwareDialogContent>
     );
   },
 );
@@ -421,16 +431,14 @@ export function showAdjustPositionMarginDialog({
     renderContent: (
       <PerpsAccountSelectorProviderMirror>
         <PerpsProviderMirror>
-          <PerpKeyboardAwareDialogContent>
-            <AdjustPositionMarginForm
-              tradingUiMode={tradingUiMode}
-              coin={coin}
-              expectedAccountAddress={expectedAccountAddress}
-              onClose={() => {
-                void dialogInstance.close();
-              }}
-            />
-          </PerpKeyboardAwareDialogContent>
+          <AdjustPositionMarginForm
+            tradingUiMode={tradingUiMode}
+            coin={coin}
+            expectedAccountAddress={expectedAccountAddress}
+            onClose={() => {
+              void dialogInstance.close();
+            }}
+          />
         </PerpsProviderMirror>
       </PerpsAccountSelectorProviderMirror>
     ),

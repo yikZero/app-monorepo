@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+// cspell:words tokenholder
 import type { ReactNode } from 'react';
 
 import BigNumber from 'bignumber.js';
@@ -559,18 +560,24 @@ export function SwapStockMarketPanel({
     stockId,
     stockQuoteFetchedAt,
     stockEnteredAt,
+    stockChartSelectionRef,
     isStockDetailReady,
     isStockDetailStatusError,
     selectedTokenVariant,
     isStockDetailError,
     retryStockDetail,
   } = useStockDetail();
+  const { displayStockTokenDetail: tokenDetail, currentStockToken } =
+    useSwapStockTradeContext();
+  const tokenScopeKey = `${currentStockToken?.networkId ?? ''}|${currentStockToken?.contractAddress ?? ''}|${String(!!currentStockToken?.isNative)}`;
   const {
     range,
     session,
+    hasExplicitSelection,
     capsuleSession,
     selectedRange,
     selectRange,
+    selectAutoFallbackRange,
     selectSession,
     showsSessions,
     chartRanges,
@@ -582,9 +589,9 @@ export function SwapStockMarketPanel({
     stockId,
     stockQuoteFetchedAt,
     stockEnteredAt,
+    stockChartSelectionRef,
+    tokenScopeKey,
   );
-  const { displayStockTokenDetail: tokenDetail, currentStockToken } =
-    useSwapStockTradeContext();
   const selection = useSwapStockSelection();
   const marketData = useMemo(
     () =>
@@ -853,6 +860,12 @@ export function SwapStockMarketPanel({
           priceScaleFormat="full"
           onPriceUpdate={handleChartPriceUpdate}
           onRangeChange={handleChartRangeChange}
+          {...(priceMode === 'token'
+            ? {
+                allowAutoFallback: !hasExplicitSelection,
+                onRangeFallback: selectAutoFallbackRange,
+              }
+            : undefined)}
           range={range}
           session={session}
           tradingHours={tradingHours}
@@ -1030,6 +1043,9 @@ export function SwapStockMarketPanel({
               stockId && selectedTokenVariant?.contractAddress
                 ? { ...selectedTokenVariant, stockId }
                 : undefined
+            }
+            tokenholderProtections={
+              selectedTokenVariant?.tokenholderProtections
             }
           />
           <XStack justifyContent="center">

@@ -120,6 +120,9 @@ function useStockSelection(
     sessionsSupported,
     stockId,
     quoteRequestedAt = Date.now(),
+    stockEnteredAt,
+    chartSelectionRef,
+    tokenScopeKey,
   ] = args;
   return useStockSimpleChartSelection(
     priceMode,
@@ -127,6 +130,9 @@ function useStockSelection(
     sessionsSupported,
     stockId,
     quoteRequestedAt,
+    stockEnteredAt,
+    chartSelectionRef,
+    tokenScopeKey,
   );
 }
 
@@ -290,21 +296,80 @@ describe('useStockSimpleChartSelection', () => {
     });
   });
 
-  it('restores a manual share selection on remount for the same stock', () => {
+  it('restores a manual selection within the same visit, but resets on re-entry', () => {
+    const firstVisitRef = {};
     const first = renderHook(() =>
-      useStockSelection('share', 'REGULAR', true, 'AAPL'),
+      useStockSelection(
+        'share',
+        'PRE_MARKET',
+        true,
+        'GOOGL',
+        Date.now(),
+        Date.now(),
+        firstVisitRef,
+      ),
     );
-    act(() => first.result.current.selectSession('postMarket'));
+    expect(first.result.current.session).toBe('fullHours');
+    act(() => first.result.current.selectSession('overnight'));
+    expect(first.result.current.session).toBe('overnight');
     first.unmount();
 
-    const reopened = renderHook(() =>
-      useStockSelection('share', 'OVERNIGHT', true, 'AAPL'),
+    // Switching Simple <-> Pro remounts the chart within the same page visit.
+    const sameVisit = renderHook(() =>
+      useStockSelection(
+        'share',
+        'PRE_MARKET',
+        true,
+        'GOOGL',
+        Date.now(),
+        Date.now(),
+        firstVisitRef,
+      ),
     );
-    const another = renderHook(() =>
-      useStockSelection('share', 'OVERNIGHT', true, 'MSFT'),
+    expect(sameVisit.result.current.session).toBe('overnight');
+    sameVisit.unmount();
+
+    // Leaving and re-entering the stock page starts a new visit and uses the
+    // default rule for the current session instead of the previous manual pick.
+    const nextVisitRef = {};
+    const nextVisit = renderHook(() =>
+      useStockSelection(
+        'share',
+        'PRE_MARKET',
+        true,
+        'GOOGL',
+        Date.now(),
+        Date.now(),
+        nextVisitRef,
+      ),
     );
-    expect(reopened.result.current.session).toBe('postMarket');
-    expect(another.result.current.session).toBe('overnight');
+    expect(nextVisit.result.current.session).toBe('fullHours');
+  });
+
+  it('resets a manual selection when switching to a new visit ref during pre-market', () => {
+    const preMarketTime = Date.parse('2026-12-07T09:00:00Z');
+    jest.spyOn(Date, 'now').mockReturnValue(preMarketTime);
+    mockTradingHours = US_MARKET_23X5_CONFIG;
+    const visitOneRef = {};
+    const { result, rerender } = renderHook(
+      ({ selectionRef }: { selectionRef: Record<string, never> }) =>
+        useStockSelection(
+          'share',
+          'PRE_MARKET',
+          true,
+          'GOOGL',
+          preMarketTime,
+          preMarketTime,
+          selectionRef,
+        ),
+      { initialProps: { selectionRef: visitOneRef } },
+    );
+    expect(result.current.session).toBe('fullHours');
+    act(() => result.current.selectSession('overnight'));
+    expect(result.current.session).toBe('overnight');
+
+    rerender({ selectionRef: {} });
+    expect(result.current.session).toBe('fullHours');
   });
 
   it.each(['PRE_MARKET', 'REGULAR', 'POST_MARKET', 'CLOSED', undefined])(
@@ -388,5 +453,81 @@ describe('useStockSimpleChartSelection', () => {
       session: undefined,
       selectedRange: '1D',
     });
+  });
+
+  it('scopes auto-fallback and non-stock manual selections to tokenScopeKey', () => {
+    const visitRef: {
+      current?: {
+        range: '1H' | '1D' | '1W' | '1M' | '1Y' | '5Y' | 'All';
+        lastSession:
+          | 'overnight'
+          | 'preMarket'
+          | 'regular'
+          | 'postMarket'
+          | 'fullHours';
+        tokenScopeKey?: string;
+        isAutoFallback?: boolean;
+      };
+    } = {};
+
+    // Stock variant auto-fallback does not block another variant of the same stock.
+    const stockHook = renderHook(
+      ({ tokenScopeKey }: { tokenScopeKey: string }) =>
+        useStockSelection(
+          'token',
+          'REGULAR',
+          true,
+          'AAPL',
+          undefined,
+          undefined,
+          visitRef,
+          tokenScopeKey,
+        ),
+      { initialProps: { tokenScopeKey: 'sol--101|0xvarA|false' } },
+    );
+    act(() => stockHook.result.current.selectAutoFallbackRange('1W'));
+    expect(stockHook.result.current.hasExplicitSelection).toBe(true);
+    stockHook.rerender({ tokenScopeKey: 'evm--1|0xvarB|false' });
+    expect(stockHook.result.current.hasExplicitSelection).toBe(false);
+    expect(stockHook.result.current.range).toBe('1D');
+
+    // Non-stock DEX token preserves manual selection across remount via ref,
+    // and resets when tokenScopeKey changes.
+    const dexRef: typeof visitRef = {};
+    const dexFirst = renderHook(() =>
+      useStockSelection(
+        'token',
+        undefined,
+        false,
+        undefined,
+        undefined,
+        undefined,
+        dexRef,
+        'sol--101|0xdexA|false',
+      ),
+    );
+    act(() => dexFirst.result.current.selectRange('1H'));
+    dexFirst.unmount();
+
+    const dexRemount = renderHook(
+      ({ tokenScopeKey }: { tokenScopeKey: string }) =>
+        useStockSelection(
+          'token',
+          undefined,
+          false,
+          undefined,
+          undefined,
+          undefined,
+          dexRef,
+          tokenScopeKey,
+        ),
+      { initialProps: { tokenScopeKey: 'sol--101|0xdexA|false' } },
+    );
+    expect(dexRemount.result.current.range).toBe('1H');
+    expect(dexRemount.result.current.hasExplicitSelection).toBe(true);
+
+    dexRemount.rerender({ tokenScopeKey: 'sol--101|0xdexB|false' });
+    expect(dexRemount.result.current.range).toBe('1D');
+    expect(dexRemount.result.current.hasExplicitSelection).toBe(false);
   });
 });

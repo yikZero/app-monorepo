@@ -2,29 +2,40 @@ import type { ESwapTxHistoryStatus, IQuoteTip, ISwapToken } from './types';
 
 // Provider id the swap server uses for CoW Swap TWAP orders.
 export const SWAP_TWAP_PROVIDER = 'TwapCow';
+export const COW_SWAP_PROVIDER_NAME = 'Cow Swap';
 export const COW_VAULT_RELAYER_ADDRESS =
   '0xC92E8bdf79f0507f65a392b0ab4667716BFE0110';
+// Same CREATE2 address on every chain. The EOA approves this contract;
+// the derived CoW Shed approves the Vault Relayer.
+// https://github.com/cowprotocol/composable-cow#deployed-contracts
+export const COMPOSABLE_COW_POLLER_ADDRESS =
+  '0xd8088f0d57dB91AC6404FB3a9723A890100a6bB3';
 
 // The server rejects schedules outside these bounds (ExchangeQuoteDTO).
 export const SWAP_TWAP_MIN_PARTS = 2;
 export const SWAP_TWAP_MAX_PARTS = 100;
 export const SWAP_TWAP_MIN_INTERVAL_SECONDS = 60;
 export const SWAP_TWAP_MAX_INTERVAL_SECONDS = 365 * 24 * 60 * 60;
+export const SWAP_TWAP_MIN_PROTECTION_PERCENT = 0.01;
+export const SWAP_TWAP_MAX_PROTECTION_PERCENT = 99.99;
 
+// The orders endpoint maps parent orders and their parts to EExchangeState.
 export enum ESwapTwapOrderStatus {
-  OPEN = 'open',
-  FILLED = 'filled',
-  PARTIALLY_FILLED = 'partially_filled',
+  OPEN = 'pending',
+  FILLED = 'success',
+  PARTIALLY_FILLED = 'partiallyFilled',
   EXPIRED = 'expired',
-  CANCELLED = 'cancelled',
+  CANCELLED = 'canceled',
 }
 
 export enum ESwapTwapPartStatus {
   PENDING = 'pending',
+  // Only the local placeholder uses this. The endpoint keeps a live part pending.
   OPEN = 'open',
-  FILLED = 'filled',
-  SKIPPED = 'skipped',
-  CANCELLED = 'cancelled',
+  FILLED = 'success',
+  // A part that ends its window unfilled.
+  SKIPPED = 'expired',
+  CANCELLED = 'canceled',
 }
 
 export enum ESwapTwapPartSkipReason {
@@ -89,7 +100,7 @@ export interface ISwapTwapQuoteResult {
     cowSwapFeeAmount?: string;
     [key: string]: unknown;
   };
-  // Raw quote item; build-tx expects it unchanged.
+  // Raw quote item sent back to build-tx. Only `applySwapTwapTerms` changes it.
   raw: Record<string, unknown>;
 }
 
@@ -105,6 +116,7 @@ export interface ISwapTwapBuildTxResult {
   twapStaticInput: string;
   singleOrderHash: string;
   orderId: string;
+  swapOrderId?: string;
 }
 
 export interface ISwapTwapPreparedPlan {
@@ -114,7 +126,7 @@ export interface ISwapTwapPreparedPlan {
   requiredApproveAmount: string;
   needsApprove: boolean;
   shouldResetApprove: boolean;
-  preBuiltCreate?: ISwapTwapBuildTxResult;
+  preBuiltCreate: ISwapTwapBuildTxResult;
 }
 
 export interface ISwapTwapOrderTokenInfo {
@@ -126,18 +138,24 @@ export interface ISwapTwapOrderTokenInfo {
   logoURI?: string;
 }
 
-// `/swap/v1/twap-order-state` part item (amounts in atoms, times in seconds).
-export interface ISwapTwapOrderPart {
+// Pending windows on the list are a projection of the detailed parts.
+export interface ISwapTwapFundingWindow {
   index: number;
   validFrom: number;
   validTo: number;
+  sellAmount: string;
+  executedSellAmount: string;
+}
+
+export interface ISwapTwapOrderPart extends ISwapTwapFundingWindow {
   orderUid: string;
+  orderSupportUrl?: string;
   status: ESwapTwapPartStatus;
   reason?: ESwapTwapPartSkipReason;
-  sellAmount: string;
   buyAmount: string;
-  executedSellAmount: string;
   executedBuyAmount: string;
+  // Already in buy-token units, unlike the atomic amounts above.
+  surplus?: string;
 }
 
 export interface ISwapTwapOrderState {
@@ -157,14 +175,28 @@ export interface ISwapTwapOrderState {
   sellToken: string;
   buyToken: string;
   receiver: string;
+  // Whole-order CoW Explorer event ID supplied by `/swap/v1/twap-orders` (OK-70036).
+  cowEventId?: string;
   fromTokenInfo?: ISwapTwapOrderTokenInfo;
   toTokenInfo?: ISwapTwapOrderTokenInfo;
+  skippedParts?: number;
+  hasPartActivity?: boolean;
+  fundingWindows?: ISwapTwapFundingWindow[];
   parts: ISwapTwapOrderPart[];
 }
 
-// Locally persisted TWAP order. The server has no order list endpoint, so the
-// salt and static input returned by build-tx are the only way to query or
-// remove the order later.
+// Display snapshot for the next-part warning. Never persisted with the order.
+export interface ISwapTwapOrderFunding {
+  balance?: string;
+  price?: string;
+  balanceDecimals?: number;
+  allowance?: string;
+  // The other orders sharing this allowance, excluding the selected order.
+  retainedAllowance: string;
+}
+
+// Locally persisted TWAP order. The server list is the cross-device source.
+// cowTwapHash is the conditional order hash used to cancel.
 export interface ISwapTwapLocalOrder {
   id: string;
   networkId: string;
@@ -172,6 +204,9 @@ export interface ISwapTwapLocalOrder {
   accountId?: string;
   twapSalt: string;
   twapStaticInput: string;
+  cowTwapHash?: string;
+  // Whole-order CoW Explorer event ID supplied by `/swap/v1/twap-orders` (OK-70036).
+  cowEventId?: string;
   createTxId: string;
   createdAt: number;
   fromToken: ISwapToken;
@@ -179,13 +214,18 @@ export interface ISwapTwapLocalOrder {
   fromTokenAmount: string;
   numberOfParts: number;
   timeBetweenParts: number;
-  priceProtectionPercent: number;
+  // Only known for orders created locally.
+  priceProtectionPercent?: number;
   allowanceTarget?: string;
   providerLogo?: string;
   createTxStatus?: ESwapTxHistoryStatus;
   createTxConfirmedAt?: number;
   isBroadcasted?: boolean;
   everActiveOnChain?: boolean;
+  // The service's build-tx ID is distinct from the local schedule key.
+  swapOrderId?: string;
+  twapSupportUrl?: string;
+  manualCancel?: boolean;
   cancelTxId?: string;
   lastState?: ISwapTwapOrderState;
   lastStateUpdatedAt?: number;

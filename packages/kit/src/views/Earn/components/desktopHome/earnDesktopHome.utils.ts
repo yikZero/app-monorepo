@@ -7,6 +7,10 @@ import type {
   IEarnAvailableAsset,
   IEarnAvailableAssetBadge,
 } from '@onekeyhq/shared/types/earn';
+import type {
+  IEarnCatalogOffer,
+  IEarnHolding,
+} from '@onekeyhq/shared/types/earn/desktopCatalog';
 import { normalizeToEarnProvider } from '@onekeyhq/shared/types/earn/earnProvider.constants';
 import { EStakeProtocolGroupEnum } from '@onekeyhq/shared/types/staking';
 import type {
@@ -22,6 +26,9 @@ import { getBorrowMarketLabel } from '../../../Borrow/borrowMarketDisplayName';
 import { buildBorrowMarketKey } from '../../../Borrow/borrowMarketKey';
 import { filterUnsupportedAaveNativeReserveAssets } from '../../../Borrow/components/borrowNativeReserve.utils';
 import { isBorrowAssetVisible } from '../../../Borrow/components/collateralControls.utils';
+import { buildPortfolioSlicesFromEntries } from '../../../Home/components/DeFiListBlock/DeFiPortfolioStats';
+import { canEarnHoldingPayFor } from '../../protocols';
+import { normalizeTaskAccountAddress } from '../../tasks/taskAddress';
 import {
   isEarnDepositOffer,
   parseAprPercentValue,
@@ -30,6 +37,7 @@ import {
 import { resolveUniquePortfolioClaimSourceIdentity } from '../../utils/portfolioClaimUtils';
 import { buildAprRangeText } from '../AprText.utils';
 
+import type { IPortfolioSlice } from '../../../Home/components/DeFiListBlock/DeFiPortfolioStats';
 import type { IUseEarnPortfolioReturn } from '../../hooks/useEarnPortfolio';
 import type { IPortfolioClaimProtocolIdentity } from '../../utils/portfolioClaimUtils';
 
@@ -185,6 +193,8 @@ export type IEarnDesktopShare = {
   tokens?: IEarnDesktopShareToken[];
   /** Borrowed there: the value is what is supplied less this */
   debtValue?: number;
+  /** Networks spanned by this protocol share, used by the stacked bar tooltip */
+  networkIds?: string[];
 };
 
 export type IEarnDesktopShares = {
@@ -197,6 +207,7 @@ export type IEarnDesktopLendingSupply = {
   provider: string;
   name: string;
   logoURI?: string;
+  networkId?: string;
   fiatValue: number;
   // What the market adds to net worth: the supply less what is borrowed
   // there, its part of the split under Net Worth, as My portfolio's bar
@@ -581,6 +592,7 @@ export function deriveLendingSupply({
         name:
           market.provider.charAt(0).toUpperCase() + market.provider.slice(1),
         logoURI: market.logoURI,
+        networkId: market.networkId,
         fiatValue: marketTotal,
         netValue: Math.max(0, marketTotal - marketDebt),
         tokens: marketTokens
@@ -624,12 +636,20 @@ export function buildProtocolShares({
     items: [
       ...investments.map((investment) => {
         const detail = investment.protocol.providerDetail;
+        const networkIds = Array.from(
+          new Set(
+            (investment.assets ?? [])
+              .map((asset) => asset.metadata?.network?.networkId)
+              .filter((id): id is string => Boolean(id)),
+          ),
+        );
         return {
           key: detail.code.toLowerCase(),
           name: detail.name,
           logoURI: detail.logoURI,
           value: toNumber(investment.totalFiatValue),
           tokens: listInvestmentTokens(investment),
+          networkIds: networkIds.length ? networkIds : undefined,
         };
       }),
       ...lendingSupplies.map((supply) => ({
@@ -639,10 +659,35 @@ export function buildProtocolShares({
         value: supply.netValue,
         tokens: supply.tokens,
         debtValue: supply.debtValue || undefined,
+        networkIds: supply.networkId ? [supply.networkId] : undefined,
       })),
     ],
     topCount,
   });
+}
+
+export function buildEarnHeroPortfolioSlices(
+  shares: IEarnDesktopShares,
+): IPortfolioSlice[] {
+  const allShares = [...shares.top, ...(shares.rest?.items ?? [])];
+  if (allShares.length === 0) {
+    return [];
+  }
+  return buildPortfolioSlicesFromEntries(
+    allShares.map((share) => ({
+      key: share.key,
+      label: share.name,
+      netWorth: share.value,
+      networkIds: share.networkIds,
+    })),
+  ).slices;
+}
+
+function mergeShareNetworkIds(first?: string[], second?: string[]) {
+  if (!first?.length || !second?.length) {
+    return first?.length ? first : second;
+  }
+  return Array.from(new Set([...first, ...second]));
 }
 
 // One list of the tokens two items hold, each symbol once, in their order
@@ -684,6 +729,7 @@ export function buildValueShares({
       ...current,
       value: current.value + item.value,
       tokens: mergeShareTokens(current.tokens, item.tokens),
+      networkIds: mergeShareNetworkIds(current.networkIds, item.networkIds),
       debtValue: debtValue || undefined,
     });
   });
@@ -1249,13 +1295,16 @@ export type IEarnDesktopLoanPairToken = {
   symbol: string;
   logoURI: string;
   reserveAddress: string;
-  type: IEarnDesktopLoanAssetType;
+  /** Only local pairs need a per-token category. The directory returns facets. */
+  type?: IEarnDesktopLoanAssetType;
   /** Supply APY for the collateral, borrow APY for the loan, in % */
   apy: number;
 };
 
 export type IEarnDesktopLoanPair = {
   key: string;
+  /** Public pair ids identify rows, while the router matches live reserves. */
+  routeKey?: string;
   market: IBorrowMarketItem;
   marketLabel: string;
   collateral: IEarnDesktopLoanPairToken;
@@ -1326,13 +1375,25 @@ export const isSameLoanAsset = (a: string, b: string) =>
 
 // Aave lists ETH beside WETH, one reserve twice; the wallet holds ETH, so it
 // stands for both
-export const dropWrappedTwins = <T extends { token: { symbol: string } }>(
+export const dropWrappedTwins = <
+  T extends { token: { symbol: string }; reserveAddress?: string },
+>(
   assets: T[],
+  selectedReserve?: string,
+  networkId?: string,
 ) => {
   const symbols = new Set(
     assets.map((asset) => asset.token.symbol.toUpperCase()),
   );
   return assets.filter((asset) => {
+    if (
+      networkId &&
+      selectedReserve &&
+      asset.reserveAddress &&
+      normalizeTaskAccountAddress(networkId, asset.reserveAddress) ===
+        selectedReserve
+    )
+      return true;
     const unwrapped = ONE_TO_ONE_WRAPPED.get(asset.token.symbol.toUpperCase());
     return !(unwrapped && symbols.has(unwrapped));
   });
@@ -1484,7 +1545,11 @@ export type IEarnDesktopWalletNetworkGroup = IEarnDesktopWalletTokenGroup & {
   payerLabel?: string;
 };
 
-export type IEarnDesktopHoldOffer =
+export type IEarnDesktopHoldOffer = {
+  catalogOffer?: IEarnCatalogOffer;
+  catalogCurrency?: string;
+  catalogAsset?: Pick<IEarnHolding, 'assetId' | 'category'>;
+} & (
   | {
       kind: 'protocol';
       key: string;
@@ -1498,9 +1563,11 @@ export type IEarnDesktopHoldOffer =
       apr: number;
       isFixedRate: false;
       offer: IEarnDesktopLendingOffer;
-    };
+    }
+);
 
 export type IEarnDesktopHoldRow = {
+  recommendation?: { item: IEarnHolding; currency: string };
   key: string;
   /** Last-known offers remain displayable when this symbol could not refresh. */
   offersUnavailable?: boolean;
@@ -1594,6 +1661,10 @@ const getHoldOfferNetworkId = (offer: IEarnDesktopHoldOffer) =>
   offer.kind === 'protocol'
     ? offer.item.network.networkId
     : offer.offer.market.networkId;
+const getHoldOfferProvider = (offer: IEarnDesktopHoldOffer) =>
+  offer.kind === 'protocol'
+    ? offer.item.provider.name
+    : offer.offer.market.provider;
 
 // What Earn offers for one token on every network, the best rate first: each
 // network's offers as collectNetworkOffers counts them there. With networks
@@ -1769,6 +1840,22 @@ export function buildHoldRows({
       const rank = networkIds.indexOf(getHoldOfferNetworkId(offer));
       return rank === -1 ? networkIds.length : rank;
     };
+    // What the token pays for from where it is held leads, the rest after it;
+    // a token that pays for none of its offers has no row (OK-68935)
+    const payable = new Set(
+      offers.filter((offer) =>
+        canEarnHoldingPayFor(
+          {
+            networkId: getHoldOfferNetworkId(offer),
+            provider: getHoldOfferProvider(offer),
+          },
+          networkIds,
+        ),
+      ),
+    );
+    if (!payable.size) {
+      return;
+    }
     rows.push({
       key: symbolKey,
       ...(offersUnavailable && { offersUnavailable }),
@@ -1778,7 +1865,10 @@ export function buildHoldRows({
       networkIds,
       asset,
       offers: offers.toSorted(
-        (a, b) => b.apr - a.apr || heldRank(a) - heldRank(b),
+        (a, b) =>
+          Number(payable.has(b)) - Number(payable.has(a)) ||
+          b.apr - a.apr ||
+          heldRank(a) - heldRank(b),
       ),
     });
   });
@@ -1803,16 +1893,17 @@ export function getHoldRowTarget(row: IEarnDesktopHoldRow): {
   provider: string;
   offerKey?: string;
 } {
-  const [best] = row.offers;
+  const best = row.recommendation
+    ? row.offers.find(
+        (offer) => offer.key === row.recommendation?.item.preferredOfferId,
+      )
+    : row.offers[0];
   if (!best) {
     return { networkId: row.networkIds[0] ?? '', provider: '' };
   }
   return {
     networkId: getHoldOfferNetworkId(best),
-    provider:
-      best.kind === 'protocol'
-        ? best.item.provider.name
-        : best.offer.market.provider,
+    provider: getHoldOfferProvider(best),
     offerKey: best.key,
   };
 }
@@ -1917,7 +2008,7 @@ export function buildOfferRows({
 // ---------- Earn table: an open token ----------
 
 /** One offer in an open token's list */
-export type IEarnDesktopTokenOffer =
+export type IEarnDesktopTokenOffer = { catalogOffer?: IEarnCatalogOffer } & (
   | {
       kind: 'protocol';
       key: string;
@@ -1931,7 +2022,8 @@ export type IEarnDesktopTokenOffer =
       apr: number;
       tvl: number;
       offer: IEarnDesktopLendingOffer;
-    };
+    }
+);
 
 // What an open token lists: the ways in the Earn window offers for it (the
 // protocols of its kind that take deposits and pay a rate, and the lending

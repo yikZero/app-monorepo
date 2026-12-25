@@ -114,7 +114,8 @@ import {
   getTradingSideTextColor,
 } from '../../../utils/styleUtils';
 import { buildDefaultTpSlPercent } from '../../../utils/tpslSeed';
-import { PERP_MOBILE_DIALOG_CONTENT_CONTAINER_PROPS } from '../../PerpDialogLayout';
+import { PERP_KEYBOARD_AWARE_DIALOG_CONTENT_CONTAINER_PROPS } from '../../PerpDialogLayout';
+import { PerpKeyboardAwareDialogContent } from '../../PerpKeyboardAwareDialogContent';
 import { PerpsSlider } from '../../PerpsSlider';
 import { PerpsAccountNumberValue } from '../components/PerpsAccountNumberValue';
 import { PerpsFirstDepositPromptCard } from '../components/PerpsFirstDepositPromptCard';
@@ -1279,7 +1280,70 @@ export function LimitOrderForm({
   const longButtonStyles = getTradingButtonStyleValues('long');
   const shortButtonStyles = getTradingButtonStyleValues('short');
 
-  return (
+  const longButton = renderActionButton({
+    sideKey: 'long',
+    bg: longButtonStyles.bg,
+    hoverBg: longButtonStyles.hoverBg,
+    pressBg: longButtonStyles.pressBg,
+    textColor: longButtonStyles.textColor,
+    defaultText: intl.formatMessage({
+      id: isSpot
+        ? ETranslations.dexmarket_details_transactions_buy
+        : ETranslations.perp_trade_long,
+    }),
+    secondaryText: buttonSecondaryText.long,
+    onDefaultPress: () => void handlePlace('long'),
+  });
+  const shortButton = renderActionButton({
+    sideKey: 'short',
+    bg: shortButtonStyles.bg,
+    hoverBg: shortButtonStyles.hoverBg,
+    pressBg: shortButtonStyles.pressBg,
+    textColor: shortButtonStyles.textColor,
+    defaultText: intl.formatMessage({
+      id: isSpot
+        ? ETranslations.dexmarket_details_transactions_sell
+        : ETranslations.perp_trade_short,
+    }),
+    secondaryText: buttonSecondaryText.short,
+    onDefaultPress: () => void handlePlace('short'),
+  });
+  const depositButton = (
+    <Button
+      width="100%"
+      size="medium"
+      childrenAsText={false}
+      borderRadius="$full"
+      variant="primary"
+      onPress={handleFirstDepositPress}
+      testID="chart-limit-deposit-to-trade"
+      h={36}
+    >
+      <SizableText
+        size="$bodyMdMedium"
+        lineHeight={18}
+        color="$textInverse"
+        numberOfLines={1}
+      >
+        {intl.formatMessage({
+          id: ETranslations.perp_trade_deposit,
+        })}
+      </SizableText>
+    </Button>
+  );
+
+  const keypadAction =
+    sharedAccountActionButton ??
+    (shouldShowFirstDepositAction ? (
+      depositButton
+    ) : (
+      <XStack gap="$2.5">
+        <YStack flex={1}>{longButton}</YStack>
+        <YStack flex={1}>{shortButton}</YStack>
+      </XStack>
+    ));
+
+  const renderForm = (actionPinned: boolean) => (
     <YStack gap="$2.5">
       {/* Available / Current Position card, same style as the main trading panel. */}
       <YStack
@@ -1375,6 +1439,12 @@ export function LimitOrderForm({
         referencePrice={referencePriceString}
         sizeInputMode={sizeInputMode}
         sliderPercent={sizePercent}
+        onSliderPercentChange={
+          platformEnv.isNative && !isSpot
+            ? handleSliderPercentChange
+            : undefined
+        }
+        sliderDisabled={!sliderEnabled}
         onRequestManualMode={switchToManual}
         allowMarginInput={!isSpot}
         ifOnDialog
@@ -1383,6 +1453,7 @@ export function LimitOrderForm({
         minimumOrderActionRef={minimumOrderActionRef}
       />
       <PerpsSlider
+        alignToInput={!isSpot}
         min={0}
         max={100}
         value={sliderValue}
@@ -1510,7 +1581,7 @@ export function LimitOrderForm({
       ) : null}
 
       {/* Buy / Sell */}
-      {sharedAccountActionButton ? (
+      {sharedAccountActionButton && !actionPinned ? (
         <YStack gap="$2" {...(!isSpot && { mt: '$1.5' })}>
           {sharedAccountActionButton}
         </YStack>
@@ -1518,46 +1589,13 @@ export function LimitOrderForm({
       {!sharedAccountActionButton && shouldShowFirstDepositAction ? (
         <YStack gap="$3" {...(!isSpot && { mt: '$1.5' })}>
           <PerpsFirstDepositPromptCard backgroundColor="$bgStrong" />
-          <Button
-            width="100%"
-            size="medium"
-            childrenAsText={false}
-            borderRadius="$full"
-            variant="primary"
-            onPress={handleFirstDepositPress}
-            testID="chart-limit-deposit-to-trade"
-            h={36}
-          >
-            <SizableText
-              size="$bodyMdMedium"
-              lineHeight={18}
-              color="$textInverse"
-              numberOfLines={1}
-            >
-              {intl.formatMessage({
-                id: ETranslations.perp_trade_deposit,
-              })}
-            </SizableText>
-          </Button>
+          {actionPinned ? null : depositButton}
         </YStack>
       ) : null}
       {!sharedAccountActionButton && !shouldShowFirstDepositAction ? (
         <XStack gap="$2.5" {...(!isSpot && { mt: '$1.5' })}>
           <YStack flex={1} flexBasis={0} minWidth={0} gap="$2">
-            {renderActionButton({
-              sideKey: 'long',
-              bg: longButtonStyles.bg,
-              hoverBg: longButtonStyles.hoverBg,
-              pressBg: longButtonStyles.pressBg,
-              textColor: longButtonStyles.textColor,
-              defaultText: intl.formatMessage({
-                id: isSpot
-                  ? ETranslations.dexmarket_details_transactions_buy
-                  : ETranslations.perp_trade_long,
-              }),
-              secondaryText: buttonSecondaryText.long,
-              onDefaultPress: () => void handlePlace('long'),
-            })}
+            {actionPinned ? null : longButton}
             {!isSpot ? (
               <YStack gap="$1.5">
                 <XStack gap="$2" justifyContent="flex-start">
@@ -1614,20 +1652,7 @@ export function LimitOrderForm({
             ) : null}
           </YStack>
           <YStack flex={1} flexBasis={0} minWidth={0} gap="$2">
-            {renderActionButton({
-              sideKey: 'short',
-              bg: shortButtonStyles.bg,
-              hoverBg: shortButtonStyles.hoverBg,
-              pressBg: shortButtonStyles.pressBg,
-              textColor: shortButtonStyles.textColor,
-              defaultText: intl.formatMessage({
-                id: isSpot
-                  ? ETranslations.dexmarket_details_transactions_sell
-                  : ETranslations.perp_trade_short,
-              }),
-              secondaryText: buttonSecondaryText.short,
-              onDefaultPress: () => void handlePlace('short'),
-            })}
+            {actionPinned ? null : shortButton}
             {!isSpot ? (
               <YStack gap="$1.5">
                 <XStack gap="$2" justifyContent="flex-end">
@@ -1686,6 +1711,14 @@ export function LimitOrderForm({
         </XStack>
       ) : null}
     </YStack>
+  );
+
+  return (
+    <PerpKeyboardAwareDialogContent
+      keypadAction={isSpot ? undefined : keypadAction}
+    >
+      {renderForm}
+    </PerpKeyboardAwareDialogContent>
   );
 }
 
@@ -1758,7 +1791,7 @@ export function showLimitOrderDialog({
         </OverlayPageOwnerScope>
       </OverlayPageHostScope>
     ),
-    contentContainerProps: PERP_MOBILE_DIALOG_CONTENT_CONTAINER_PROPS,
+    contentContainerProps: PERP_KEYBOARD_AWARE_DIALOG_CONTENT_CONTAINER_PROPS,
     showFooter: false,
     onClose: () => {
       void dialogInstance.close();

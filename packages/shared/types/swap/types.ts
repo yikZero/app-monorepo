@@ -27,7 +27,6 @@ import type { ETranslations } from '@onekeyhq/shared/src/locale';
 
 import type { ISwapReviewAnalyticsContext } from './reviewAnalytics';
 import type {
-  IEstimateGasResp,
   IFeeAlgo,
   IFeeCkb,
   IFeeDot,
@@ -224,6 +223,8 @@ export interface ISwapTabPrefill {
 
 export interface ISwapInitParams {
   stockFunding?: {
+    // The account that owns the order, independent of the network's current derivation.
+    twapTarget?: { accountId: string; networkId: string; address: string };
     accountKey: string;
     indexedAccountId?: string;
     otherWalletTypeAccountId?: string;
@@ -231,6 +232,8 @@ export interface ISwapInitParams {
   // Opened from a stock buy's deposit page: From follows the top-up source
   // order instead of the rule of the pay token list's own swap entry.
   stockFundingTopUp?: boolean;
+  // What the topped-up funds are to buy: From is never the same asset.
+  stockFundingBuyToken?: ISwapToken;
   // The current Market token side; resolved using Swap's loaded capabilities.
   marketSwapDirection?: 'from' | 'to';
   importFromAccount?: {
@@ -481,6 +484,7 @@ export interface ISwapApproveTransaction {
   status: ESwapApproveTransactionStatus;
   resetApproveValue?: string;
   resetApproveIsMax?: boolean;
+  disableMarketResetAutoContinue?: boolean;
   kind?: ESwapQuoteKind;
   txId?: string;
   blockNumber?: number;
@@ -683,7 +687,6 @@ export interface ISwapGasInfo {
   // Gas Account sponsorship result carried over from the estimate-fee response,
   // so the preview UI (sponsored badge) and the send path (broadcast quoteId)
   // can read it from the same gasInfo snapshot.
-  megafuelEligible?: IEstimateGasResp['megafuelEligible'];
   payer?: IGasPayer;
   gasAccountEligible?: boolean;
   gasAccountQuote?: IGasAccountQuote;
@@ -694,11 +697,6 @@ export interface ISwapGasInfo {
   // leg, so this leg's fee is not the user's to cover although its own
   // estimate reads `payer: 'user'` and it is broadcast without a quoteId.
   gasAccountSequenceFunded?: boolean;
-  // Raw megafuel eligibility kept for the external-wallet promo hint
-  // (OK-61254). The effective sponsor state above is stripped at the estimate
-  // source for external-wallet accounts — they always pay the real fee — but
-  // the review UI still advertises "zero network fee with OneKey wallet".
-  externalSponsorPromoEligible?: boolean;
 }
 export type ISwapReviewQuoteValidity = (() => boolean) & { deadline?: number };
 

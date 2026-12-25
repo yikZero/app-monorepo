@@ -10,7 +10,7 @@ import { Menu, ShareMenu, app, shell, systemPreferences } from 'electron';
 import logger from 'electron-log/main';
 import si from 'systeminformation';
 
-import type { IDesktopSystemInfo } from '@onekeyhq/desktop/app/config';
+import { isDesktopFirstLaunch } from '@onekeyhq/desktop/app/libs/firstLaunch';
 import * as store from '@onekeyhq/desktop/app/libs/store';
 import type { IMacBundleInfo } from '@onekeyhq/desktop/app/libs/utils';
 import {
@@ -23,6 +23,7 @@ import { getAppStaticResourcesPath } from '@onekeyhq/desktop/app/resoucePath';
 import { OneKeyLocalError } from '@onekeyhq/shared/src/errors';
 import { memoizee } from '@onekeyhq/shared/src/utils/cacheUtils';
 import type {
+  IDesktopSystemInfo,
   IMediaType,
   IMenu,
   IMenuItem,
@@ -582,6 +583,10 @@ fi
     return (
       globalThis.$desktopMainAppFunctions?.getAppName?.() || 'OneKey Wallet'
     );
+  }
+
+  async isFirstLaunch(): Promise<boolean> {
+    return isDesktopFirstLaunch();
   }
 
   async disableShortcuts(params: {

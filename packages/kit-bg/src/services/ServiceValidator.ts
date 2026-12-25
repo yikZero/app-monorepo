@@ -6,6 +6,7 @@ import { InvalidAddress, NotImplemented } from '@onekeyhq/shared/src/errors';
 import { defaultLogger } from '@onekeyhq/shared/src/logger/logger';
 import { memoizee } from '@onekeyhq/shared/src/utils/cacheUtils';
 import { noopObject } from '@onekeyhq/shared/src/utils/miscUtils';
+import { isHex64KeyFormat } from '@onekeyhq/shared/src/utils/privateKeyFormatUtils';
 import timerUtils from '@onekeyhq/shared/src/utils/timerUtils';
 import type {
   IAddressValidateBaseStatus,
@@ -13,6 +14,7 @@ import type {
 } from '@onekeyhq/shared/types/address';
 import { EServiceEndpointEnum } from '@onekeyhq/shared/types/endpoint';
 
+import { isWalletSecretSearchInput } from '../utils/walletSecretSearchUtils';
 import { vaultFactory } from '../vaults/factory';
 import {
   isLocalWalletNetwork,
@@ -33,19 +35,26 @@ class ServiceValidator extends ServiceBase {
     address: string;
   }): Promise<IAddressValidateBaseStatus> {
     // Both server and local validation are required. If server-level validation fails due to a network issue, we will fall back to local validation."
+    // The local one runs first: the server is asked only about text it accepts.
     const { networkId, address } = params;
     if (!networkId) {
       return 'invalid';
     }
     // A privacy chain's local SDK owns recipient support; server indexing support must not veto it.
-    if (await isLocalWalletNetwork({ networkId })) {
-      try {
-        const localValidation = await this.localValidateAddress(params);
+    const isLocalWallet = await isLocalWalletNetwork({ networkId });
+    let localValidation: IAddressValidation | undefined;
+    try {
+      localValidation = await this.localValidateAddress(params);
+      if (isLocalWallet || !localValidation.isValid) {
         return localValidation.isValid ? 'valid' : 'invalid';
-      } catch (localError) {
+      }
+    } catch (localError) {
+      // The check itself failed, so it says nothing about the address. The
+      // server is still asked below, except about text that the batch check
+      // answers locally too.
+      if (isLocalWallet || isWalletSecretSearchInput(address)) {
         defaultLogger.addressInput.validation.failWithUnknownError({
           networkId,
-          address,
           serverError: '',
           localError: String(localError),
         });
@@ -67,23 +76,16 @@ class ServiceValidator extends ServiceBase {
       if (!serverValid) {
         return 'invalid';
       }
-      const localValidation = await this.localValidateAddress({
-        networkId,
-        address,
-      });
+      localValidation ??= await this.localValidateAddress(params);
       return localValidation.isValid ? 'valid' : 'invalid';
     } catch (serverError) {
       try {
-        const localValidation = await this.localValidateAddress({
-          networkId,
-          address,
-        });
+        localValidation ??= await this.localValidateAddress(params);
         return localValidation.isValid ? 'valid' : 'invalid';
       } catch (localError) {
         console.error('failed to validateAddress', serverError, localError);
         defaultLogger.addressInput.validation.failWithUnknownError({
           networkId,
-          address,
           serverError: (serverError as Error).message,
           localError: (localError as Error).message,
         });
@@ -155,8 +157,22 @@ class ServiceValidator extends ServiceBase {
   async validateAddressBatch(params: {
     networkIdList: string[];
     accountAddress: string;
+    // For an address that code supplies, never for typed text.
+    allowHex64Address?: boolean;
   }): Promise<{ isValid: boolean; networkIds: string[] }> {
-    const serverRequest = this.serverBatchValidateAddress(params);
+    // Search text that is a wallet credential stays on the device: only the
+    // local checks below run for it. A supplied address is let through only
+    // when it is 32-byte hex as a whole, with nothing around it.
+    const serverRequest = isWalletSecretSearchInput(params.accountAddress, {
+      allowHex64:
+        params.allowHex64Address &&
+        isHex64KeyFormat(params.accountAddress.trim()),
+    })
+      ? Promise.resolve({ isValid: false, networkIds: [] as string[] })
+      : this.serverBatchValidateAddress({
+          networkIdList: params.networkIdList,
+          accountAddress: params.accountAddress,
+        });
     serverRequest.catch(() => undefined);
     const isLocalWallet = await Promise.all(
       params.networkIdList.map((networkId) =>

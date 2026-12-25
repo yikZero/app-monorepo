@@ -657,6 +657,10 @@ class ServiceSetting extends ServiceBase {
     return response.data.data.find((item) => item.key === key)?.value;
   }
 
+  public async fetchJPushCountryCodeOverride() {
+    return this.fetchUtilitySettingValue('jpushCountryCodeOverride');
+  }
+
   private _fetchInscriptionProtectionControl = memoizee(
     async () => {
       const value = await this.fetchUtilitySettingValue(
@@ -1167,6 +1171,23 @@ class ServiceSetting extends ServiceBase {
       ...prev,
       enableDesktopBluetooth: value,
     }));
+    if (platformEnv.isSupportDesktopBle)
+      await this.getDesktopBluetoothAvailability();
+  }
+
+  @backgroundMethod()
+  public async getDesktopBluetoothAvailability() {
+    const { getDesktopBluetoothAvailability } =
+      await import('./ServiceHardware/adapters/BaseAdapter');
+    const reason = await getDesktopBluetoothAvailability();
+    if (
+      platformEnv.isSupportDesktopBle &&
+      !reason &&
+      !(await desktopBluetoothAtom.get()).isRequestedPermission
+    ) {
+      await desktopBluetoothAtom.set({ isRequestedPermission: true });
+    }
+    return reason;
   }
 
   @backgroundMethod()
@@ -1247,14 +1268,6 @@ class ServiceSetting extends ServiceBase {
     await settingsPersistAtom.set((prev) => ({
       ...prev,
       hapticFeedbackEnabled: value,
-    }));
-  }
-
-  @backgroundMethod()
-  public async setEnableSplitView(value: boolean) {
-    await settingsPersistAtom.set((prev) => ({
-      ...prev,
-      enableSplitView: value,
     }));
   }
 

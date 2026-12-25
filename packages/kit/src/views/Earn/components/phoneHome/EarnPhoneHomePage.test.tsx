@@ -411,7 +411,7 @@ describe("the phone home's Earn tab (P400, P466 to P477)", () => {
     expect(screen.getByTestId('controls')).toBeTruthy();
   });
 
-  it('fails in its frame with Retry, reading the lists again (P192)', () => {
+  it('says a list that could not be read in one line with Retry, reading the lists again (P192)', () => {
     const onRetryCatalog = jest.fn(async () => undefined);
     const model = buildModel({ trendingAssets: [] });
     const view = render(
@@ -421,8 +421,10 @@ describe("the phone home's Earn tab (P400, P466 to P477)", () => {
         onRetryCatalog={onRetryCatalog}
       />,
     );
-    expect(screen.getByTestId('earn-phone-list-failed')).toBeTruthy();
-    expect(screen.getByText('load-failed')).toBeTruthy();
+    // The line every failed read has, alone: no rows of a list on its way
+    const failed = screen.getByTestId('earn-phone-list-failed');
+    expect(failed.children).toHaveLength(1);
+    expect(screen.queryByTestId('earn-phone-list-skeleton')).toBeNull();
     fireEvent.click(screen.getByTestId('earn-phone-list-retry'));
     expect(onRetryCatalog).toHaveBeenCalledTimes(1);
     // Without its own retry the shared catalog's
@@ -548,6 +550,36 @@ describe("the phone home's sections and tabs", () => {
         loansRequestAt={5}
       />,
     );
+    expect(screen.getByTestId('loans-preview')).toBeTruthy();
+  });
+
+  it('selects Earn for a new home handoff and preserves manual selection on rerender', () => {
+    const home = (earnRequestAt: number) => (
+      <EarnPhoneHomePage
+        {...baseProps}
+        model={buildModel()}
+        loansContent={<div data-testid="loans-preview" />}
+        earnRequestAt={earnRequestAt}
+      />
+    );
+    const view = render(home(1001));
+    const earn = screen.getByTestId('earn-phone-tab-earn');
+    const loans = screen.getByTestId('earn-phone-tab-loans');
+
+    fireEvent.click(loans);
+    expect(loans.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('loans-preview')).toBeTruthy();
+    expect(screen.queryByTestId('controls')).toBeNull();
+
+    view.rerender(home(1002));
+    expect(earn.getAttribute('aria-selected')).toBe('true');
+    expect(loans.getAttribute('aria-selected')).toBe('false');
+    expect(screen.getByTestId('controls')).toBeTruthy();
+    expect(screen.queryByTestId('loans-preview')).toBeNull();
+
+    fireEvent.click(loans);
+    view.rerender(home(1002));
+    expect(loans.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByTestId('loans-preview')).toBeTruthy();
   });
 });

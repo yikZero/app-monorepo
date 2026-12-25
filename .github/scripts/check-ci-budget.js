@@ -33,6 +33,17 @@ const ALLOWED_PUSH_TO_X_WORKFLOWS = new Set([
   'dev-artifacts-dispatch.yml',
 ]);
 
+const OTA_BASE_ARCHIVE_WORKFLOW = 'release-ota-base-archive.yml';
+const OTA_BASE_ARCHIVE_ALLOWED_BRANCHES = new Set(['x', 'release/*']);
+const OTA_BASE_ARCHIVE_REQUIRED_PATHS = Object.freeze([
+  '.github/ota-base-approvals/v*.json',
+]);
+
+const DEV_SHELL_WORKFLOWS = new Map([
+  ['mobile-dev-shell-android.yml', 'android'],
+  ['mobile-dev-shell-ios-simulator.yml', 'ios-simulator'],
+]);
+
 // Explicit allowlist of workflows allowed to trigger on `pull_request` or
 // `pull_request_target` targeting `x`. Adding a new PR workflow requires
 // conscious budget review.
@@ -112,15 +123,153 @@ function getTriggers(document) {
   };
 }
 
-function usesMacosRunner(document) {
-  for (const job of Object.values(document?.jobs || {})) {
-    const runsOn = JSON.stringify(job?.['runs-on'] || '');
-    const matrix = JSON.stringify(job?.strategy?.matrix || '');
-    if (/macos/iu.test(runsOn) || /macos/iu.test(matrix)) {
-      return true;
-    }
+function jobUsesMacos(job) {
+  const runsOn = JSON.stringify(job?.['runs-on'] || '');
+  const matrix = JSON.stringify(job?.strategy?.matrix || '');
+  return /macos/iu.test(runsOn) || /macos/iu.test(matrix);
+}
+
+function isExactShellRecheck(step, script, expectedTag, compatibility) {
+  return (
+    step?.id === 'shell' &&
+    step.run?.trim() === script &&
+    step.env?.EXPECTED_SHELL_TAG === expectedTag &&
+    step.env?.SHELL_COMPATIBILITY === compatibility &&
+    step.if === undefined &&
+    step['continue-on-error'] === undefined
+  );
+}
+
+function hasQueuedDevShellRecheck(platform, document) {
+  if (
+    document.concurrency?.group !==
+      `mobile-dev-shell-${platform}-\${{ github.ref }}-\${{ inputs.resolved_tag || github.sha }}` ||
+    document.concurrency?.['cancel-in-progress'] !== false
+  ) {
+    return false;
   }
-  return false;
+
+  const resolve = document.jobs?.resolve;
+  const resolver = platform === 'android' ? 'android' : 'ios';
+  const script = `node .github/scripts/resolve-mobile-dev-shell.js ${resolver}`;
+  const build = document.jobs?.[`build-${platform}-dev-shell`];
+  const steps = build?.steps || [];
+  const recheckIndex = steps.findIndex((step) =>
+    isExactShellRecheck(
+      step,
+      script,
+      `\${{ needs.resolve.outputs.tag }}`,
+      `\${{ needs.resolve.outputs.compatibility }}`,
+    ),
+  );
+  const miss = "steps.shell.outputs.exists == 'false'";
+  return (
+    resolve?.['runs-on'] === 'ubuntu-24.04' &&
+    resolve.outputs?.exists === `\${{ steps.shell.outputs.exists }}` &&
+    resolve.outputs?.tag === `\${{ steps.shell.outputs.tag }}` &&
+    resolve.outputs?.compatibility ===
+      `\${{ steps.shell.outputs.compatibility }}` &&
+    resolve.steps?.some((step) =>
+      isExactShellRecheck(
+        step,
+        script,
+        `\${{ inputs.resolved_tag }}`,
+        `\${{ inputs.resolved_compatibility }}`,
+      ),
+    ) &&
+    build?.needs === 'resolve' &&
+    build.if === "needs.resolve.outputs.exists == 'false'" &&
+    build.concurrency?.group ===
+      `mobile-dev-shell-build-${platform}-\${{ github.ref }}-\${{ fromJSON(needs.resolve.outputs.compatibility).compatibilityTag }}` &&
+    build.concurrency.queue === 'max' &&
+    build.concurrency['cancel-in-progress'] === false &&
+    recheckIndex !== -1 &&
+    steps
+      .slice(0, recheckIndex)
+      .every(
+        (step) =>
+          step.uses?.startsWith('actions/checkout@') ||
+          step.uses?.startsWith('actions/setup-node@') ||
+          step.name === 'Require x branch' ||
+          (platform === 'android' &&
+            step.run === 'rm -rf /opt/hostedtoolcache'),
+      ) &&
+    steps.slice(recheckIndex + 1).every((step) => {
+      if (step.uses === './.github/actions/publish-mobile-dev-shell') {
+        return step.if === `\${{ ${miss} && github.ref == 'refs/heads/x' }}`;
+      }
+      return (
+        step.if === miss ||
+        (step.name === 'Warn if GPG verification is skipped' &&
+          step.if ===
+            `\${{ ${miss} && env.ONEKEY_ALLOW_SKIP_GPG_VERIFICATION == 'true' }}`) ||
+        (step.name === 'Report Android build resource usage after failure' &&
+          step.if === `failure() && ${miss}`)
+      );
+    })
+  );
+}
+
+function hasGuardedOtaBaseArchivePushTrigger(document) {
+  const push = document?.on?.push;
+  if (!push || typeof push !== 'object' || Array.isArray(push)) {
+    return false;
+  }
+  if (
+    push.tags ||
+    push['tags-ignore'] ||
+    push['branches-ignore'] ||
+    push['paths-ignore']
+  ) {
+    return false;
+  }
+  const branches = push.branches;
+  if (
+    !Array.isArray(branches) ||
+    branches.length === 0 ||
+    !branches.every((b) => OTA_BASE_ARCHIVE_ALLOWED_BRANCHES.has(b))
+  ) {
+    return false;
+  }
+  const paths = push.paths;
+  if (
+    !Array.isArray(paths) ||
+    paths.length !== OTA_BASE_ARCHIVE_REQUIRED_PATHS.length ||
+    paths.some((p, i) => p !== OTA_BASE_ARCHIVE_REQUIRED_PATHS[i])
+  ) {
+    return false;
+  }
+
+  const jobs = Object.values(document?.jobs || {});
+  if (jobs.length === 0) {
+    return false;
+  }
+  const allLinuxRunners = jobs.every(
+    (job) =>
+      typeof job?.['runs-on'] === 'string' &&
+      job['runs-on'].startsWith('ubuntu-') &&
+      !jobUsesMacos(job),
+  );
+  if (!allLinuxRunners) {
+    return false;
+  }
+
+  const resolveTargets = document.jobs?.['resolve-targets'];
+  const archiveBase = document.jobs?.['archive-base'];
+  const protectedRefRe =
+    /github\.ref_protected[\s\S]*refs\/heads\/x[\s\S]*startsWith\(github\.ref,\s*'refs\/heads\/release\/'\)/u;
+  return Boolean(
+    resolveTargets &&
+    archiveBase &&
+    protectedRefRe.test(String(resolveTargets.if || '')) &&
+    protectedRefRe.test(String(archiveBase.if || '')) &&
+    String(archiveBase.if || '').includes(
+      "needs.resolve-targets.outputs.has_targets == 'true'",
+    ) &&
+    archiveBase.environment === 'ota-base-archive-publish' &&
+    archiveBase.concurrency?.group &&
+    document?.concurrency?.group,
+  );
 }
 
 function isInstallDepsReference(uses) {
@@ -298,11 +447,30 @@ function checkCiBudget(root) {
 
   for (const [file, doc] of workflowsByName.entries()) {
     const triggers = getTriggers(doc);
+    const devShellPlatform = DEV_SHELL_WORKFLOWS.get(file);
+    const guardedDevShellQueue =
+      devShellPlatform && hasQueuedDevShellRecheck(devShellPlatform, doc);
+
+    if (devShellPlatform && !guardedDevShellQueue) {
+      errors.push(
+        `.github/workflows/${file}: DevShell queue must isolate exact tags, serialize shared compatibility tags without replacing pending builds, and require an exact-tag miss before native builds`,
+      );
+    }
+
+    const isOtaBaseArchive = file === OTA_BASE_ARCHIVE_WORKFLOW;
+    const guardedOtaBaseArchivePush =
+      isOtaBaseArchive && hasGuardedOtaBaseArchivePushTrigger(doc);
 
     if (triggers.pushToX && !ALLOWED_PUSH_TO_X_WORKFLOWS.has(file)) {
-      errors.push(
-        `.github/workflows/${file}: unauthorized push-to-x trigger (allowed: ${Array.from(ALLOWED_PUSH_TO_X_WORKFLOWS).join(', ')}). Use schedule, dev-artifacts-dispatch.yml, or review budget before allowlisting.`,
-      );
+      if (isOtaBaseArchive && !guardedOtaBaseArchivePush) {
+        errors.push(
+          `.github/workflows/${file}: OTA base archive push-to-x trigger must restrict branches to x/release/*, restrict paths strictly to .github/ota-base-approvals/v*.json, run exclusively on Linux runners, and guard jobs with github.ref_protected + resolve-targets + ota-base-archive-publish`,
+        );
+      } else if (!isOtaBaseArchive) {
+        errors.push(
+          `.github/workflows/${file}: unauthorized push-to-x trigger (allowed: ${Array.from(ALLOWED_PUSH_TO_X_WORKFLOWS).join(', ')}). Use schedule, dev-artifacts-dispatch.yml, or review budget before allowlisting.`,
+        );
+      }
     }
 
     if (triggers.prToX && !ALLOWED_PR_TO_X_WORKFLOWS.has(file)) {
@@ -313,14 +481,24 @@ function checkCiBudget(root) {
 
     if (
       (triggers.pushToX || triggers.prToX || calledByDispatch.has(file)) &&
-      usesMacosRunner(doc)
+      Object.values(doc?.jobs || {}).some(jobUsesMacos)
     ) {
       const cancelInProgress = doc?.concurrency?.['cancel-in-progress'];
+      const allowDevShellQueue =
+        calledByDispatch.has(file) &&
+        !triggers.pushToX &&
+        !triggers.prToX &&
+        guardedDevShellQueue &&
+        Object.entries(doc.jobs).every(
+          ([name, job]) =>
+            !jobUsesMacos(job) ||
+            name === `build-${devShellPlatform}-dev-shell`,
+        );
       if (
         !doc?.concurrency?.group ||
         cancelInProgress === undefined ||
         cancelInProgress === null ||
-        cancelInProgress === false ||
+        (cancelInProgress === false && !allowDevShellQueue) ||
         cancelInProgress === 'false'
       ) {
         errors.push(
@@ -361,4 +539,5 @@ module.exports = {
   ALLOWED_PUSH_TO_X_WORKFLOWS,
   SNAPSHOT_PR_WORKFLOWS,
   checkCiBudget,
+  hasGuardedOtaBaseArchivePushTrigger,
 };
