@@ -45,7 +45,7 @@ apps/mobile/prime-demo/
    - 每个 marker 带上 `sceneKey`（路由参数里有），工具只认当次场景的 marker。
 4. 给要点的控件和要等的内容加 testID。演示自己的控件用 `core/testIDs.ts`；产品组件已有 testID 就直接用（`nav-header-back`、`nav-header-close`、`sign-guard-prime-details`、`sig-confirm-*` 等）。产品组件缺 testID 时只加一个 `testID` 属性，不改行为，并在提交说明里写清楚。
 5. 新资源图放 `assets/`，在 `development/prime-demo/scripts/fixture-server.js` 的 `ASSET_FILES` 里登记，用 `core/assetUris.ts` 的地址引用（走本地 fixture 服务，不依赖 Metro 资源 URL）。
-6. 想用产品的整页（例如 `MessageConfirm`）而不是拼组件时，页面向后台要的数据由场景回答：在打开页面前调用 `stubs/backgroundApiProxy.ts` 的 `setPrimeDemoServiceOverrides({ serviceXxx: { method: async () => ... } })`，参照 `transactionSecurityCheck/services.ts`。简单库用 `'simpleDb.<entity>'` 作服务名（参照 `notifications/services.ts`）。没回答的方法返回 `undefined`，页面上通常表现为某一行空着。只在开发者设置里打开的产品功能，在 `entry.ts` 的 `__ONEKEY_JOTAI_INIT_STATES__` 里给初始值。
+6. 想用产品的整页（例如 `MessageConfirm`）而不是拼组件时，页面向后台要的数据由场景回答：在打开页面前调用 `stubs/backgroundApiProxy.ts` 的 `setPrimeDemoServiceOverrides({ serviceXxx: { method: async () => ... } })`，参照 `transactionSecurityCheck/services.ts`。简单库用 `'simpleDb.<entity>'` 作服务名。没回答的方法返回 `undefined`，页面上通常表现为某一行空着。只在开发者设置里打开的产品功能，在 `entry.ts` 的 `__ONEKEY_JOTAI_INIT_STATES__` 里给初始值。
 7. 如果新页面引用了会启动后台或读写持久存储的模块，Metro 打包或运行时会报错：在 `metro.config.js` 的 `pickStub` 里加替身，替身放 `stubs/`。
 8. 本地端口不要写死：要访问 fixture 服务用 `core/demoFetch.ts` 的 `PRIME_DEMO_LOCAL_ORIGIN` / `PRIME_DEMO_URLS`。
 

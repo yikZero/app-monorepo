@@ -1,6 +1,6 @@
 # 提高通知上限：锁屏版
 
-锁屏上四个账户的通知陆续到达，8.5 秒。2026-12-25 替换作废的设置页版（`../notifications-settings-page`，只留源码备查）。
+锁屏上四个账户的通知陆续到达，8.5 秒。2026-12-25 替换作废的设置页版（素材和工程归档在 `$PRIME_DEMO_HOME/output/hyperframes/notifications/void-20261225-plan-a/`）。
 
 通知卡片是真实截图，放大约 1.33 倍浮出手机，这是演示手法。第 2–4 条从前一条背后升起一格；到达的动画是给视频设计的，没有按 iOS 逐帧量过。
 
@@ -8,7 +8,7 @@
 
 - `aod-*.png` 息屏、`lit-*.png` 亮屏无通知，各截 `wed`（Jan 12）和 `tue`（Jan 11）两张；`emoji.png` 四条通知（锁屏上滑展开），复制到 `assets/`。其余由 `python3 stills.py <截图目录>` 生成 `aod.png`、`lit.png`（去掉时钟的底图）、`clock.png`（时钟层）。
 - 日期是 Tue Jan 12（2027）。`simctl status_bar` 固定时间时会丢掉年份，星期按 2000 年算，截不出这一天，所以用两张截图里系统自己的字形拼。
-- `dark-wallpaper/` 是深色墨绿壁纸（#0F2B21）的同一组截图，只做过对比图，没进成片。
+- 比过深色墨绿壁纸（#0F2B21），Yik 定稿保留灰绿；那组截图在 `void-20261225-dark-wallpaper/`。
 - 壁纸是系统的 Color / Solid 灰绿；Liquid Glass 调到最不透明（截完要调回中间，不然影响别的视频截图）；状态栏时间用 `simctl status_bar override --time` 固定 09:41。
 - `push/` 是只申请通知权限的小 App（`main.swift` + `Info.plist`，图标用正式构建的 `Assets.car` 和 `OneKeyLogo60x60`）和推送脚本，用 `simctl push` 发。
 

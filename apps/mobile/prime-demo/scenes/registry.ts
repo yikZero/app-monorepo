@@ -1,4 +1,3 @@
-import { notificationsScene } from './notifications';
 import { prioritySupportScene } from './prioritySupport';
 import { transactionSecurityCheckScene } from './transactionSecurityCheck';
 
@@ -8,7 +7,6 @@ import type { IPrimeDemoScene } from './types';
 export const PRIME_DEMO_SCENES: IPrimeDemoScene[] = [
   transactionSecurityCheckScene,
   prioritySupportScene,
-  notificationsScene,
 ];
 
 export function findPrimeDemoScene(id: unknown) {
