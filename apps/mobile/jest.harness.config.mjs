@@ -71,6 +71,13 @@ export default {
     'packages/kit/src/views/ScanQrCode/components/ScanCamera/(?:index|useScanCameras)\\.desktop\\.test\\.tsx?$',
     'packages/kit/src/views/Onboarding/pages/ImportWallet/hooks/useImportAddressForm\\.test\\.tsx',
     'packages/kit/src/views/Onboardingv2/pages/ConfirmPinPage\\.test\\.tsx',
+    'packages/kit/src/views/Prime/hooks/usePrimePaymentMethods\\.web-embed\\.test\\.ts$',
+    'packages/kit/src/views/Prime/pages/PrimeFeatures/PrimeFeatureVideo(?:Player\\.native)?\\.test\\.tsx',
+    // Needs jest.isolateModules to give each case a fresh cache singleton.
+    'packages/kit/src/views/Prime/pages/PrimeFeatures/primeFeatureVideoCache\\.test\\.ts',
+    'packages/kit/src/views/Redemption/components/RedemptionCenterDialog\\.test\\.tsx',
+    'packages/kit/src/views/Redemption/pages/PrizeClaim/PrizeClaim\\.test\\.tsx',
+    'packages/kit/src/views/Redemption/pages/RedemptionHistory\\.test\\.tsx',
     'packages/kit/src/views/ReferFriends/hooks/useWalletBoundReferralCode/useFetchWalletsWithBoundStatus\\.test\\.tsx',
     'packages/kit/src/views/ReferFriends/hooks/useWalletBoundReferralCode/useWalletBoundReferralCode\\.test\\.tsx',
     'packages/kit/src/views/ReferFriends/pages/RewardDistributionHistory/hooks/usePayoutAddressRow\\.test\\.tsx',
@@ -80,5 +87,7 @@ export default {
     'packages/kit/src/views/Swap/hooks/useSwapIncognitoRecipientInput\\.test\\.ts',
     'packages/kit/src/views/Swap/pages/components/SwapReviewDialog\\.test\\.tsx',
     'packages/kit/src/views/UniversalSearch/components/SearchResultItems/UniversalSearchDappItem\\.test\\.tsx',
+    'packages/kit/src/views/UniversalSearch/components/UniversalSearchMarketResults\\.test\\.tsx',
+    'packages/kit/src/views/UniversalSearch/components/UniversalSearchTokenCard\\.test\\.tsx',
   ],
 };

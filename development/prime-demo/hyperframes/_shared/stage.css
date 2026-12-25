@@ -64,8 +64,14 @@ body {
 /* A still's own pixels, cut out where they are (PrimeStage.place). */
 .full,
 .sprite {
-  background-repeat: no-repeat;
-  background-size: 816px auto;
+  overflow: hidden;
+}
+.still {
+  position: absolute;
+  left: var(--still-left, 0);
+  top: var(--still-top, 0);
+  width: 816px;
+  height: auto;
 }
 .sprite,
 .fill {

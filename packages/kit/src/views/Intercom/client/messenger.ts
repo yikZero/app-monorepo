@@ -18,6 +18,7 @@ import {
   withVisitorSessionLock,
 } from '@onekeyhq/shared/src/modules3rdParty/intercom/visitorStorage';
 import appStorage from '@onekeyhq/shared/src/storage/appStorage';
+import { travelModeManager } from '@onekeyhq/shared/src/travelMode';
 import { getInstanceId } from '@onekeyhq/shared/src/utils/getInstanceId';
 
 import {
@@ -32,7 +33,7 @@ import {
 } from './lockState';
 import { createIntercomOpenGuard } from './openGuard';
 import { createSupportPollingTask } from './polling';
-import { presentIntercomSupportUi } from './supportUi';
+import { opensSupportInPanel, presentIntercomSupportUi } from './supportUi';
 
 import type { IShowIntercomParams } from './openGuard';
 
@@ -67,6 +68,9 @@ type IIntercomResponses = {
 // Retiring it drops the answers and, through the session generation, remounts
 // every support screen, so nothing rendered for the previous identity survives.
 let responses: Partial<IIntercomResponses> = {};
+// The session that gave them. The client starts another one, for the same
+// identity, when the app's language changes.
+let respondedSession: IIntercomMessengerSession | undefined;
 let sessionGeneration = 0;
 const sessionListeners = new Set<() => void>();
 // The anonymous visitor the live client booted; undefined for a JWT session.
@@ -127,6 +131,12 @@ function hasLiveVisitor(userId: string | null | undefined) {
   );
 }
 
+// After a language change the live session's answers are in the old language.
+// The next boot renews it in the new one; identity and unread replies stay.
+function isLanguageCurrent() {
+  return client?.getLanguage() === getIntercomLanguageOverride();
+}
+
 function invalidate() {
   revision += 1;
   const retired = !!client;
@@ -143,6 +153,7 @@ function invalidate() {
   if (retired) {
     sessionGeneration += 1;
     responses = {};
+    respondedSession = undefined;
     sessionListeners.forEach((listener) => listener());
   }
 }
@@ -406,15 +417,15 @@ export async function createIntercomMessengerSession(
         });
       },
       getIdentity: async () => {
-        const [credentials, language] = await Promise.all([
-          expectedUserId ? getIntercomCredentials(expectedUserId) : undefined,
-          getIntercomLanguageOverride(),
-        ]);
+        const credentials = expectedUserId
+          ? await getIntercomCredentials(expectedUserId)
+          : undefined;
         await assertCurrent();
         if (expectedUserId && !credentials)
           throw new OneKeyLocalError('Support identity is unavailable');
-        return { token: credentials?.token, language };
+        return { token: credentials?.token };
       },
+      getLanguage: getIntercomLanguageOverride,
       loadVisitor: () =>
         storageOperation(async () => {
           await assertCurrent();
@@ -491,6 +502,7 @@ export function peekIntercomMessengerSession(expectedUserId: string | null) {
     identityTransition ||
     identitySyncRequired ||
     isLocked() ||
+    !isLanguageCurrent() ||
     !hasLiveVisitor(expectedUserId)
   )
     return undefined;
@@ -502,14 +514,22 @@ export function getIntercomResponseCache<K extends keyof IIntercomResponses>(
   key: K,
 ) {
   if (!session) return undefined;
-  // A retired client never shows answers nor keeps a late one; an anonymous
-  // one serves them only while its visitor stays valid.
+  // A retired client or a session in another language never shows answers nor
+  // keeps a late one; an anonymous one serves them only while its visitor
+  // stays valid.
   const live = () =>
-    session === client?.api && !isLocked() && hasLiveVisitor(owner);
+    session === client?.api &&
+    !isLocked() &&
+    isLanguageCurrent() &&
+    hasLiveVisitor(owner);
   return {
-    read: () => (live() ? responses[key] : undefined),
+    read: () =>
+      live() && respondedSession === session ? responses[key] : undefined,
     save: (data: IIntercomResponses[K]) => {
-      if (live()) responses[key] = data;
+      if (!live()) return;
+      if (respondedSession !== session) responses = {};
+      respondedSession = session;
+      responses[key] = data;
     },
   };
 }
@@ -595,16 +615,26 @@ export async function syncIntercomLockState() {
     openGuard.reset();
   } else ensureUnreadPolling();
 }
-export async function showIntercom(params?: IShowIntercomParams) {
-  try {
-    await initIntercom();
-    const userId = await getCurrentIntercomUserId();
-    await openGuard.run(userId, params, async (canPresent) => {
-      if (
-        isLocked() ||
-        !canPresent() ||
-        userId !== (await getCurrentIntercomUserId())
-      )
+async function openIntercom(
+  params?: IShowIntercomParams,
+  source: 'interactive' | 'notification' = 'interactive',
+) {
+  const isMasked = () =>
+    source === 'notification' && travelModeManager.isMaskingDataSync();
+  if (isMasked()) {
+    return false;
+  }
+  // A dialog that leads here has just closed for a page or stayed for the
+  // panel. That holds, whatever happens to the window until support is ready.
+  const inPanel = opensSupportInPanel();
+  await initIntercom();
+  const userId = await getCurrentIntercomUserId();
+  return openGuard.run(
+    userId,
+    params,
+    async (canPresent) => {
+      const currentUserId = await getCurrentIntercomUserId();
+      if (isLocked() || !canPresent() || userId !== currentUserId || isMasked())
         return false;
       if (
         !presentIntercomSupportUi(
@@ -613,13 +643,29 @@ export async function showIntercom(params?: IShowIntercomParams) {
             requestId: params?.requestId,
             conversationId: params?.conversationId,
           },
-          { hasUnread: unreadIds.size > 0 },
+          { hasUnread: unreadIds.size > 0, inPanel },
         )
       )
         throw new OneKeyLocalError('Support navigation is not ready');
       return true;
-    });
+    },
+    source === 'interactive',
+  );
+}
+
+export async function showIntercom(params?: IShowIntercomParams) {
+  try {
+    await openIntercom(params);
   } catch (error) {
     notifyIntercomOpenFailed(error);
   }
+}
+
+export async function openIntercomFromNotification(
+  conversationId: string | undefined,
+) {
+  if (!(await openIntercom({ conversationId }, 'notification'))) {
+    throw new OneKeyLocalError('Support navigation is not ready');
+  }
+  return true;
 }

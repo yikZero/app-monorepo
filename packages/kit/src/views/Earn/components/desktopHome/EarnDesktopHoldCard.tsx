@@ -6,7 +6,6 @@ import { useIntl } from 'react-intl';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import {
-  Accordion,
   Button,
   SizableText,
   Skeleton,
@@ -16,8 +15,8 @@ import {
   getFontSize,
   useMedia,
 } from '@onekeyhq/components';
-import { ANIMATE_ONLY_OPACITY } from '@onekeyhq/components/src/utils/animationConstants';
 import { Currency } from '@onekeyhq/kit/src/components/Currency';
+import { EarnFormFold } from '@onekeyhq/kit/src/components/EarnFormFold';
 import NumberSizeableTextWrapper from '@onekeyhq/kit/src/components/NumberSizeableTextWrapper';
 import { convertFiat } from '@onekeyhq/kit/src/utils/fiatConvert';
 import {
@@ -31,11 +30,8 @@ import platformEnv from '@onekeyhq/shared/src/platformEnv';
 
 import { useWarmOffersDeposit } from '../../pages/EarnRouter/useWarmOffersDeposit';
 import { getEarnYearlyEstimate } from '../../utils/availableAssetsUtils';
-import {
-  LIST_HIDDEN_STYLE,
-  getListHeightTransition,
-  getListRowMotion,
-} from '../../utils/earnListMotion';
+import { getListFoldTiming } from '../../utils/earnListFoldTiming';
+import { getListRowMotion } from '../../utils/earnListMotion';
 import { AprText } from '../AprText';
 import { EarnAprSuffixText } from '../EarnAprSuffixText';
 import { EarnPhoneSectionTitle } from '../EarnPhoneSectionTitle';
@@ -63,7 +59,6 @@ import type {
 const ROW_LIMIT = 5;
 // The phone home's sections show four rows each
 const PHONE_ROW_LIMIT = 4;
-const MORE_ROWS_VALUE = 'more';
 // The pointer resting this long on a row gets its deposit form's data ready;
 // passing over the list doesn't
 const WARM_INTENT_MS = 100;
@@ -130,6 +125,21 @@ export function OfferRate({
   // unit after it, as the phone's lists write it
   showsUnit?: boolean;
 }) {
+  if (offer.catalogOffer) {
+    const { aprInfo, rate } = offer.catalogOffer;
+    if (!aprInfo && !rate) return <SizableText size={size}>—</SizableText>;
+    return (
+      <AprText
+        hideSuffix={!showsUnit}
+        size={size}
+        asset={{
+          aprInfo,
+          aprWithoutFee: rate?.value ?? '',
+          rewardUnit: rate?.kind === 'apr' ? 'APR' : 'APY',
+        }}
+      />
+    );
+  }
   if (offer.kind === 'lending') {
     const apy = new BigNumber(offer.offer.apy);
     // A rate the server sent malformed reads as none, never as NaN%
@@ -176,20 +186,23 @@ function YearlyLine({ row }: { row: IEarnDesktopHoldRow }) {
   const [{ currencyMap }] = useCurrencyPersistAtom();
   const [{ currencyInfo }] = useSettingsPersistAtom();
   const [{ hideValue: isHidden }] = useSettingsValuePersistAtom();
-  const yearlyUsd = getEarnYearlyEstimate({
-    fiatValue: row.fiatValueUsd,
-    apr: best.apr,
-  });
-  // No balance or no rate: nothing a year, so no line
-  if (yearlyUsd === undefined) {
+  const yearlyAmount =
+    row.recommendation?.item.annualEarningsFiatValue ??
+    getEarnYearlyEstimate({
+      fiatValue: row.fiatValueUsd,
+      apr: best.apr,
+    });
+  // No balance or no rate: nothing a year, so no line. A recommendation says
+  // zero where its offer pays points or has no rate known
+  if (yearlyAmount === undefined || !new BigNumber(yearlyAmount).gt(0)) {
     return null;
   }
   // Under a cent the value formatter writes "< 0.01", a bound already, so no
   // "≈" goes in front. Hidden, every line keeps it, or its absence would tell
   const yearly = new BigNumber(
     convertFiat({
-      value: yearlyUsd,
-      sourceCurrency: USD_CURRENCY_ID,
+      value: yearlyAmount,
+      sourceCurrency: row.recommendation?.currency ?? USD_CURRENCY_ID,
       targetCurrency: currencyInfo.id,
       currencyMap,
     }),
@@ -207,7 +220,7 @@ function YearlyLine({ row }: { row: IEarnDesktopHoldRow }) {
         size="$bodySm"
         color="$textSubdued"
         formatter="value"
-        sourceCurrency={USD_CURRENCY_ID}
+        sourceCurrency={row.recommendation?.currency ?? USD_CURRENCY_ID}
         numberOfLines={1}
         y={
           isHidden
@@ -215,7 +228,7 @@ function YearlyLine({ row }: { row: IEarnDesktopHoldRow }) {
             : undefined
         }
       >
-        {yearlyUsd}
+        {yearlyAmount}
       </Currency>
       <SizableText size="$bodySm" color="$textSubdued" numberOfLines={1}>
         {earnCopy.aYear}
@@ -240,10 +253,10 @@ function RowBalance({ row }: { row: IEarnDesktopHoldRow }) {
         size="$bodySm"
         color="$textSubdued"
         formatter="value"
-        sourceCurrency={USD_CURRENCY_ID}
+        sourceCurrency={row.recommendation?.currency ?? USD_CURRENCY_ID}
         numberOfLines={1}
       >
-        {row.fiatValueUsd}
+        {row.recommendation?.item.balanceFiatValue ?? row.fiatValueUsd}
       </Currency>
     </>
   );
@@ -323,7 +336,11 @@ function BasicHoldRow({
   );
   const rateDetails = best ? (
     <>
-      <OfferRate offer={best} />
+      {row.recommendation ? (
+        <AprText hideSuffix size="$bodyLgMedium" asset={row.asset} />
+      ) : (
+        <OfferRate offer={best} />
+      )}
       <YearlyLine row={row} />
     </>
   ) : (
@@ -624,35 +641,18 @@ function BasicEarnDesktopHoldCard({
       </YStack>
       {/* The rest unfold under the first rows, and fade as they fold */}
       {moreCount > 0 ? (
-        <Accordion
-          type="single"
-          collapsible
-          value={isExpanded ? MORE_ROWS_VALUE : ''}
+        <EarnFormFold
+          shows={isExpanded}
+          {...getListFoldTiming(isExpanded, reduceMotion)}
         >
-          <Accordion.Item value={MORE_ROWS_VALUE}>
-            <Accordion.HeightAnimator
-              transition={getListHeightTransition(isExpanded, reduceMotion)}
-            >
-              <Accordion.Content
-                unstyled
-                transition="quick"
-                animateOnly={ANIMATE_ONLY_OPACITY}
-                exitStyle={LIST_HIDDEN_STYLE}
-              >
-                <YStack gap="$2" pt="$2">
-                  {rows.slice(ROW_LIMIT).map((row, index) => (
-                    <YStack
-                      key={row.key}
-                      {...getListRowMotion(index, reduceMotion)}
-                    >
-                      {renderRow(row)}
-                    </YStack>
-                  ))}
-                </YStack>
-              </Accordion.Content>
-            </Accordion.HeightAnimator>
-          </Accordion.Item>
-        </Accordion>
+          <YStack gap="$2" pt="$2">
+            {rows.slice(ROW_LIMIT).map((row, index) => (
+              <YStack key={row.key} {...getListRowMotion(index, reduceMotion)}>
+                {renderRow(row)}
+              </YStack>
+            ))}
+          </YStack>
+        </EarnFormFold>
       ) : null}
       {moreCount > 0 ? (
         // On the tiles' content edge, under the token icons

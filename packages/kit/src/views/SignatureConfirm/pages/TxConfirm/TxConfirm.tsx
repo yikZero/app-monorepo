@@ -95,8 +95,8 @@ import {
   TxAdvancedSettings,
   TxDataPage,
   TxMoreRows,
+  useTxAdvancedSettings,
   useTxDataGroups,
-  useTxNonceEditable,
 } from '../../components/SignatureConfirmAdvanced';
 import {
   TxConfirmAlert,
@@ -126,6 +126,7 @@ import {
   getSignatureConfirmSiteHost,
   getSignatureConfirmSiteState,
 } from '../../components/SignatureConfirmPage/SignatureConfirmHeaderTitle';
+import { WarnedAddressesProvider } from '../../components/SignatureConfirmPage/SignatureConfirmValues';
 import { useSignGuardFindingDetails } from '../../components/SignatureConfirmPage/SignGuardFindingDetails';
 import { SignGuardFindingsProvider } from '../../components/SignatureConfirmPage/signGuardFindings';
 import {
@@ -164,6 +165,19 @@ type ITxConfirmRoute = RouteProp<
   IModalSignatureConfirmParamList,
   EModalSignatureConfirmRoutes.TxConfirm
 >;
+
+function parsePositiveNativePrice(
+  price: number | string | null | undefined,
+): number | undefined {
+  if (price === null || price === undefined) {
+    return undefined;
+  }
+  if (typeof price === 'string' && !price.trim()) {
+    return undefined;
+  }
+  const parsed = Number(price);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
 
 function TxConfirm({ route }: { route: ITxConfirmRoute }) {
   const intl = useIntl();
@@ -296,12 +310,15 @@ function TxConfirm({ route }: { route: ITxConfirmRoute }) {
       const balance =
         transferPayload?.selectedUtxoTotalAmount ??
         tokenResp?.[0]?.balanceParsed;
+      const normalizedPrice = parsePositiveNativePrice(tokenResp?.[0]?.price);
       updateNativeTokenInfo({
         isLoading: false,
         balance,
         logoURI: tokenResp?.[0]?.info.logoURI ?? '',
         info: tokenResp?.[0]?.info,
-        price: tokenResp?.[0]?.price,
+        price: normalizedPrice,
+        priceCurrency:
+          normalizedPrice === undefined ? undefined : tokenResp?.[0]?.currency,
       });
     },
     // The policy state is an intentional invalidation signal; bg computes the final value.
@@ -335,6 +352,8 @@ function TxConfirm({ route }: { route: ITxConfirmRoute }) {
         balance: '0',
         logoURI: '',
         info: undefined,
+        price: undefined,
+        priceCurrency: undefined,
       });
       // A page that opened before its request was built checks it once it is.
       if (!unsignedTxs?.length) return;
@@ -441,10 +460,9 @@ function TxConfirm({ route }: { route: ITxConfirmRoute }) {
     lastRead &&
     lastRead.uuid !== currentTxUuid,
   );
-  const { canEditNonce: isNonceEditable, vaultSettings } = useTxNonceEditable({
+  const { canEditNonce: isNonceEditable, hasTxData } = useTxAdvancedSettings({
     networkId,
   });
-  const hasTxData = Boolean(vaultSettings?.canEditData);
   // What the wallet's own send's form knew of its token, while the request is built and read, and after. A page that
   // opened on it keeps the same one, so the request filling the page in doesn't draw the preview again.
   const [openingPreview] = useState(opening?.preview);
@@ -1218,59 +1236,61 @@ function TxConfirm({ route }: { route: ITxConfirmRoute }) {
           />
         ) : null}
         {isNewLayoutPage ? (
-          <SignatureConfirmPageBody
-            model={shownModel}
-            kind="transaction"
-            accountId={accountId}
-            networkId={networkId}
-            approveInfo={unsignedTxs?.[0]?.approveInfo}
-            isSendNativeTokenOnly={isSendNativeTokenOnly}
-            nativeTokenTransferAmountToUpdate={
-              nativeTokenTransferAmountToUpdate
-            }
-            onEditApproval={
-              sourceInfo || swapApprovalNeed ? editApproval : undefined
-            }
-            renderNetworkNote={() => <TxCustomRpcNote />}
-            renderFromNote={
-              backupBlock.isNotBackedUp
-                ? () => <WalletBackupNote wallet={backupBlock.wallet} />
-                : undefined
-            }
-            fromSpendAddress={zcashSpendAddress}
-            bridgeToNetworkId={bridgeToNetworkId}
-            renderDetails={() => (
-              <TxMoreRows
-                accountId={accountId}
-                networkId={networkId}
-                onOpenData={openData}
-              />
-            )}
-            renderFee={() => (
-              <>
-                {/* Tron: the energy and bandwidth the fee pays for, right above it. */}
-                <TxTronResourcesRow
+          <WarnedAddressesProvider result={transactionSecurityInfo}>
+            <SignatureConfirmPageBody
+              model={shownModel}
+              kind="transaction"
+              accountId={accountId}
+              networkId={networkId}
+              approveInfo={unsignedTxs?.[0]?.approveInfo}
+              isSendNativeTokenOnly={isSendNativeTokenOnly}
+              nativeTokenTransferAmountToUpdate={
+                nativeTokenTransferAmountToUpdate
+              }
+              onEditApproval={
+                sourceInfo || swapApprovalNeed ? editApproval : undefined
+              }
+              renderNetworkNote={() => <TxCustomRpcNote />}
+              renderFromNote={
+                backupBlock.isNotBackedUp
+                  ? () => <WalletBackupNote wallet={backupBlock.wallet} />
+                  : undefined
+              }
+              fromSpendAddress={zcashSpendAddress}
+              bridgeToNetworkId={bridgeToNetworkId}
+              renderDetails={() => (
+                <TxMoreRows
                   accountId={accountId}
                   networkId={networkId}
-                  unsignedTxs={unsignedTxs}
+                  onOpenData={openData}
                 />
-                <TxFeeInfo
-                  layout="row"
-                  isPageLoading={!shownModel}
-                  accountId={accountId}
-                  networkId={networkId}
-                  useFeeInTx={route.params.useFeeInTx}
-                  feeInfoEditable={route.params.feeInfoEditable}
-                  transferPayload={transferPayload}
-                  gasAccountScenario={gasAccountScenario}
-                  onOpenChoices={openFeeChoices}
-                />
-              </>
-            )}
-            renderMev={() => (
-              <TxMevProtectionRow provider={mevProtectionProvider} />
-            )}
-          />
+              )}
+              renderFee={() => (
+                <>
+                  {/* Tron: the energy and bandwidth the fee pays for, right above it. */}
+                  <TxTronResourcesRow
+                    accountId={accountId}
+                    networkId={networkId}
+                    unsignedTxs={unsignedTxs}
+                  />
+                  <TxFeeInfo
+                    layout="row"
+                    isPageLoading={!shownModel}
+                    accountId={accountId}
+                    networkId={networkId}
+                    useFeeInTx={route.params.useFeeInTx}
+                    feeInfoEditable={route.params.feeInfoEditable}
+                    transferPayload={transferPayload}
+                    gasAccountScenario={gasAccountScenario}
+                    onOpenChoices={openFeeChoices}
+                  />
+                </>
+              )}
+              renderMev={() => (
+                <TxMevProtectionRow provider={mevProtectionProvider} />
+              )}
+            />
+          </WarnedAddressesProvider>
         ) : (
           <>
             {visibleSimulationComponents.length ? (
@@ -1351,6 +1371,7 @@ function TxConfirm({ route }: { route: ITxConfirmRoute }) {
     visibleSimulationComponents,
     securityCheckRequestKey,
     securityCheckModel,
+    transactionSecurityInfo,
     retryTransactionSecurityCheck,
     shouldHideSimulationInDetails,
     unsignedTxs,

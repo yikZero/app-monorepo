@@ -27,6 +27,10 @@ export interface ITradingViewNativeCanvasPriceScale {
 
 export interface ITradingViewNativeCanvasPriceAxisLabels {
   autoPriceRange: ITradingViewNativePriceRange | null;
+  /** Room after the labels, for a liquidation map rail. */
+  extraWidth?: number;
+  /** Room a liquidation map rail takes before the plot. */
+  stripWidth?: number;
   priceAxisFont?: string;
   chartComponentPrice: string;
   /**
@@ -118,13 +122,16 @@ export function getTradingViewNativeCanvasPriceAxisWidth(
   }
   const context = canvas.getContext('2d');
   if (!context) {
-    return getTradingViewNativePriceAxisWidth({
-      currentPriceLabelWidth: 0,
-      minimumWidth: getTradingViewNativePriceScaleControlsMinimumAxisWidth(
-        PRICE_SCALE_CONTROL_COMPACT_SIZING,
-      ),
-      widestPriceLabelWidth: 0,
-    });
+    return (
+      (labels.extraWidth ?? 0) +
+      getTradingViewNativePriceAxisWidth({
+        currentPriceLabelWidth: 0,
+        minimumWidth: getTradingViewNativePriceScaleControlsMinimumAxisWidth(
+          PRICE_SCALE_CONTROL_COMPACT_SIZING,
+        ),
+        widestPriceLabelWidth: 0,
+      })
+    );
   }
   context.font =
     labels.priceAxisFont ??
@@ -139,35 +146,40 @@ export function getTradingViewNativeCanvasPriceAxisWidth(
         priceScaleMode: priceScale.mode,
       })
     : labels.widestPrice;
-  return getTradingViewNativePriceAxisWidth({
-    // Reserve widest-digit space so live price kerning cannot resize the plot.
-    currentPriceLabelWidth: context.measureText(
-      getTradingViewNativeCurrentPriceAxisLabel(
-        labels.currentPrice,
-        labels.priceDecimalPlaces,
-      ),
-    ).width,
-    minimumWidth: getTradingViewNativePriceScaleControlsMinimumAxisWidth(
-      PRICE_SCALE_CONTROL_COMPACT_SIZING,
-    ),
-    widestPriceLabelWidth: Math.max(
-      context.measureText(labels.chartComponentPrice).width,
-      context.measureText(labels.widestPrice).width,
-      context.measureText(scaledPriceLabel).width,
-      context.measureText(labels.widestIndicatorPrice).width,
-      context.measureText(labels.widestPercent ?? '').width,
-      context.measureText(labels.widestSubIndicator).width,
-      context.measureText(
-        getTradingViewNativeScaledSubIndicatorAxisLabel(
-          labels.subIndicatorPanes ?? [],
-          labels.subIndicatorPriceScales ?? {},
+  const extraWidth = labels.extraWidth ?? 0;
+  return (
+    extraWidth +
+    getTradingViewNativePriceAxisWidth({
+      // Reserve widest-digit space so live price kerning cannot resize the plot.
+      currentPriceLabelWidth: context.measureText(
+        getTradingViewNativeCurrentPriceAxisLabel(
+          labels.currentPrice,
+          labels.priceDecimalPlaces,
         ),
       ).width,
-    ),
-    widestVolumeLabelWidth: context.measureText(labels.widestVolume).width,
-  });
+      minimumWidth: getTradingViewNativePriceScaleControlsMinimumAxisWidth(
+        PRICE_SCALE_CONTROL_COMPACT_SIZING,
+      ),
+      widestPriceLabelWidth: Math.max(
+        context.measureText(labels.chartComponentPrice).width,
+        context.measureText(labels.widestPrice).width,
+        context.measureText(scaledPriceLabel).width,
+        context.measureText(labels.widestIndicatorPrice).width,
+        context.measureText(labels.widestPercent ?? '').width,
+        context.measureText(labels.widestSubIndicator).width,
+        context.measureText(
+          getTradingViewNativeScaledSubIndicatorAxisLabel(
+            labels.subIndicatorPanes ?? [],
+            labels.subIndicatorPriceScales ?? {},
+          ),
+        ).width,
+      ),
+      widestVolumeLabelWidth: context.measureText(labels.widestVolume).width,
+    })
+  );
 }
 
+/** The width the viewport is kept for: the plot's as without a strip before it. */
 export function getTradingViewNativeCanvasChartWidth(
   canvas: HTMLCanvasElement,
   labels: ITradingViewNativeCanvasPriceAxisLabels,
@@ -175,7 +187,7 @@ export function getTradingViewNativeCanvasChartWidth(
   priceAxisFontSize?: number,
 ) {
   return getTradingViewNativeChartWidth(
-    canvas.getBoundingClientRect().width,
+    canvas.getBoundingClientRect().width + (labels.stripWidth ?? 0),
     getTradingViewNativeCanvasPriceAxisWidth(
       canvas,
       labels,
@@ -217,6 +229,10 @@ export function isTradingViewNativeCanvasMainPriceAxisPointer({
   );
   const x = clientX - canvasRect.left;
   const y = clientY - canvasRect.top;
+  // The axis has grown by `extraWidth` to hold a liquidation rail at its end.
+  // The rail is not the price scale: a wheel over it moves the chart.
+  const extraWidth = labels.extraWidth ?? 0;
+  if (extraWidth > 0 && x >= canvasRect.width - extraWidth) return false;
   return isTradingViewNativeMainPriceAxisTouch({
     height: canvasRect.height,
     paneCount,

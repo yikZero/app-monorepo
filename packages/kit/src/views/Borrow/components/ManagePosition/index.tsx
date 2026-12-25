@@ -11,10 +11,11 @@ import {
 import BigNumber from 'bignumber.js';
 import { useIntl } from 'react-intl';
 
-import { useAmountInputFocus } from '@onekeyhq/kit/src/components/PercentageStageOnKeyboard/useAmountInputFocus';
+import { useEarnAmountKeypad } from '@onekeyhq/kit/src/components/AmountKeypad/useEarnAmountKeypad';
 import { buildKeyboardPressProps } from '@onekeyhq/kit/src/views/Earn/components/desktopHome/earnDesktopPressable';
 import { isEarnDesktopDesignPlatform } from '@onekeyhq/kit/src/views/Earn/hooks/useEarnLayout';
 import { useReportEarnFormRunning } from '@onekeyhq/kit/src/views/Earn/pages/EarnRouter/earnFormRunning';
+import { useIsEarnActionInline } from '@onekeyhq/kit/src/views/Staking/components/EarnFormFooter';
 import StakingFormWrapper from '@onekeyhq/kit/src/views/Staking/components/StakingFormWrapper';
 import {
   EarnFormCompactContext,
@@ -23,6 +24,7 @@ import {
 import { useCommittedEarnScopeGuard } from '@onekeyhq/kit/src/views/Staking/hooks/useCommittedEarnScopeGuard';
 import { getTypedAmountValue } from '@onekeyhq/kit/src/views/Staking/utils/utils';
 import { ETranslations } from '@onekeyhq/shared/src/locale';
+import platformEnv from '@onekeyhq/shared/src/platformEnv';
 
 import { useUniversalBorrowAction } from '../UniversalBorrowAction';
 
@@ -47,7 +49,6 @@ import type { IBorrowWorkflowHandoff } from '../../hooks/borrowConfirmationTask'
 
 export function ManagePosition(props: IManagePositionProps) {
   const intl = useIntl();
-  const { isAmountFocused, onAmountFocusChange } = useAmountInputFocus();
   const isCompact = useContext(EarnFormCompactContext);
   const {
     accountId,
@@ -204,7 +205,7 @@ export function ManagePosition(props: IManagePositionProps) {
     (value: string) => {
       inputRevisionRef.current += 1;
       cancelAutoSubmitForEdit();
-      onChangeAmountValue(value);
+      return onChangeAmountValue(value);
     },
     [cancelAutoSubmitForEdit, onChangeAmountValue],
   );
@@ -459,6 +460,27 @@ export function ManagePosition(props: IManagePositionProps) {
     tokenSelectorTriggerProps,
   ]);
 
+  // As the Earn forms' (UniversalStake): on native the modal's form types its
+  // amount on the in-app keypad, not the system keyboard; a form whose button
+  // stands inline keeps the system keyboard. The keypad comes up only while
+  // the amount is being typed, so the rows under it (the health factor) and
+  // the button stay in view until it's tapped (OK-69465). 100% is Max, as the
+  // balance's tap
+  const isActionInline = useIsEarnActionInline(baseState.isInModalContext);
+  const amountKeypad = useEarnAmountKeypad({
+    isInAppKeypad: platformEnv.isNative && !isActionInline,
+    testIDPrefix: 'borrow-amount',
+    value: amountValue,
+    onChange: onUserChangeAmountValue,
+    maxDecimals: decimals ?? 6,
+    balance,
+    onSelectStage: (stage) =>
+      stage === 100 ? onUserMax() : onUserSelectPercentageStage(stage),
+    tokenSymbol: effectiveTokenSelectorTriggerProps.selectedTokenSymbol,
+    disabled:
+      Boolean(isDisabled) || approval.isFormInteractionLocked || submitting,
+  });
+
   // Build complete state
   const state: IManagePositionState = useMemo(
     () => ({
@@ -516,21 +538,21 @@ export function ManagePosition(props: IManagePositionProps) {
       actions,
       actionResult,
       approval,
+      amountKeypad,
     }),
-    [state, actions, actionResult, approval],
+    [state, actions, actionResult, approval, amountKeypad],
   );
 
   const splitsSummary = isCompact && Boolean(state.isEarnForm);
 
   return (
     <ManagePositionContext.Provider value={contextValue}>
-      <StakingFormWrapper>
+      <StakingFormWrapper onTouchStart={amountKeypad.onFormTouchStart}>
         {/* Desktop amount errors appear above the protocol; phone errors
             stay below it. */}
         <AmountInputSection
           title={props.inputTitle}
           afterInput={props.offerSwitch}
-          onAmountFocusChange={onAmountFocusChange}
         />
         {/* In a compact window the result stands over the button and the
             rows fold under it, so the button keeps its place */}
@@ -548,7 +570,6 @@ export function ManagePosition(props: IManagePositionProps) {
           isAutoSubmitCurrent={isAutoSubmitCurrent}
           ownerCapability={ownerCapability}
           onAutoSubmit={consumeAutoSubmit}
-          isAmountFocused={isAmountFocused}
         />
         {splitsSummary ? (
           <EarnFormSummaryPart part="details">

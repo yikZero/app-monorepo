@@ -5,7 +5,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { useIntl } from 'react-intl';
 import { StyleSheet } from 'react-native';
@@ -24,6 +24,7 @@ import {
 import type { IKeyOfIcons, ISizableTextProps } from '@onekeyhq/components';
 import type { TamaguiElement } from '@onekeyhq/components/src/shared/tamagui';
 import { fs } from '@onekeyhq/components/src/utils/scale';
+import { AddressInfo } from '@onekeyhq/kit/src/components/AddressInfo';
 import NumberSizeableTextWrapper from '@onekeyhq/kit/src/components/NumberSizeableTextWrapper';
 import { Token } from '@onekeyhq/kit/src/components/Token';
 import { useAccountData } from '@onekeyhq/kit/src/hooks/useAccountData';
@@ -115,7 +116,24 @@ export type IHistoryDetailsEndpoint = {
   label: string;
   testID?: string;
   description?: ReactNode;
-} & ({ address: string; hasExplorer?: boolean } | { text: string });
+} & (
+  | {
+      address: string;
+      // The address's own network, where it isn't the transaction's.
+      networkId?: string;
+      hasExplorer?: boolean;
+    }
+  | { text: string }
+);
+
+// What an address goes by (its wallet account, its contact, what the server calls it), under it and lined up as it is:
+// at the row's end on a phone, at the labels' column in the desktop modal.
+export function HistoryAddressInfo(
+  props: Omit<ComponentProps<typeof AddressInfo>, 'align'>,
+) {
+  const valueAlign = useSignatureConfirmValueAlign();
+  return <AddressInfo {...props} align={valueAlign.items} />;
+}
 
 // A row whose value is a hash or a chain's detail (a tag, a preimage): a tap on it copies it, and ↗ beside it shows it in
 // the explorer (S8.1).
@@ -164,12 +182,14 @@ function AddressRow({
   address,
   onOpenExplorer,
   description,
+  isFlagged,
 }: {
   label: string;
   address: string;
   onOpenExplorer?: () => void;
   // Under the address, such as whose it is.
   description?: ReactNode;
+  isFlagged?: boolean;
 }) {
   return (
     <SignatureConfirmRow label={label} alignTop isValueWhole>
@@ -178,6 +198,7 @@ function AddressRow({
         address={address}
         onOpenExplorer={onOpenExplorer}
         note={description}
+        isFlagged={isFlagged}
       />
     </SignatureConfirmRow>
   );
@@ -186,10 +207,13 @@ function AddressRow({
 function EndpointRow({
   endpoint,
   onOpenAddressExplorer,
+  isFlaggedAddress,
 }: {
   endpoint: IHistoryDetailsEndpoint;
-  onOpenAddressExplorer?: (address: string) => void;
-}) {
+} & Pick<
+  IHistoryDetailsLayoutProps,
+  'onOpenAddressExplorer' | 'isFlaggedAddress'
+>) {
   const valueAlign = useSignatureConfirmValueAlign();
   if ('text' in endpoint) {
     return (
@@ -215,6 +239,7 @@ function EndpointRow({
             : undefined
         }
         description={endpoint.description}
+        isFlagged={isFlaggedAddress?.(address, endpoint.networkId)}
       />
     </YStack>
   );
@@ -438,10 +463,10 @@ function HistoryHero({
   }, []);
   const isSingle = hero.rows.length === 1;
   if (!hero.rows.length) {
-    // Nothing it moved could be read, as on the confirm page (result card 4).
+    // Nothing it moved could be read, said as quietly as on the confirm page (result card 4).
     return (
       <YStack pb={heroPb}>
-        <SizableText size="$heading2xl">
+        <SizableText size="$bodyLg" color="$textSubdued">
           {intl.formatMessage({
             id: ETranslations.tx_confirm_no_asset_changes__title,
           })}
@@ -530,9 +555,15 @@ type IHistoryDetailsLayoutProps = {
   };
   // The wallet's own side, under Show more: From for what it sent, To for what it received.
   ownLabel: string;
+  // The own side's address when the account holds many (Bitcoin's): the one this transaction used, or null when it
+  // used several. Left out, the row shows the account's own address.
+  ownAddress?: string | null;
   txid: string;
   notificationAccountId?: string;
   onOpenAddressExplorer?: (address: string) => void;
+  // Whether the server warns about an address, whose ends then stay plain as on the confirm page. It is on the
+  // transaction's network unless one is given.
+  isFlaggedAddress?: (address: string, networkId?: string) => boolean;
   onOpenTxExplorer?: () => void;
   // Blocks that follow the rows, such as the source of funds check.
   extra?: ReactNode;
@@ -559,9 +590,11 @@ function HistoryDetailsContent({
   endpoints,
   detailRows,
   ownLabel,
+  ownAddress,
   txid,
   notificationAccountId,
   onOpenAddressExplorer,
+  isFlaggedAddress,
   onOpenTxExplorer,
   extra,
   moreRows,
@@ -593,6 +626,7 @@ function HistoryDetailsContent({
             key={`${endpoint.label}-${index}`}
             endpoint={endpoint}
             onOpenAddressExplorer={onOpenAddressExplorer}
+            isFlaggedAddress={isFlaggedAddress}
           />
         ))
       ) : (
@@ -601,6 +635,7 @@ function HistoryDetailsContent({
             accountId={accountId}
             networkId={networkId}
             label={ownLabel}
+            usedAddress={ownAddress}
             onOpenExplorer={onOpenAddressExplorer}
           />
         </SignatureConfirmRow>
@@ -686,6 +721,7 @@ function HistoryDetailsContent({
             key={`${endpoint.label}-${index}`}
             endpoint={endpoint}
             onOpenAddressExplorer={onOpenAddressExplorer}
+            isFlaggedAddress={isFlaggedAddress}
           />
         ))}
         {!endpoints && counterparty ? (
@@ -698,6 +734,7 @@ function HistoryDetailsContent({
                 : undefined
             }
             description={counterparty.description}
+            isFlagged={isFlaggedAddress?.(counterparty.address)}
           />
         ) : null}
         {notificationAccountId ? (

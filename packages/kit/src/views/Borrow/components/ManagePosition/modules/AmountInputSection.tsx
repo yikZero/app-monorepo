@@ -34,9 +34,9 @@ const ACTION_LABEL_MAP: Record<IBorrowActionType, ETranslations> = {
 export function AmountInputSection({
   title,
   afterInput,
-  onAmountFocusChange,
 }: IAmountInputSectionProps) {
-  const { state, actions, actionResult, approval } = useManagePositionContext();
+  const { state, actions, actionResult, approval, amountKeypad } =
+    useManagePositionContext();
   const intl = useIntl();
   const navigation = useAppNavigation();
   const { handleOpenWebSite } = useBrowserAction().current;
@@ -190,7 +190,7 @@ export function AmountInputSection({
     [intl],
   );
 
-  const amountBox = (
+  const amountBox = amountKeypad.renderAmountBox(
     <Stack position="relative" opacity={amountInputDisabled ? 0.7 : 1}>
       <StakingAmountInput
         title={actionLabel}
@@ -206,16 +206,16 @@ export function AmountInputSection({
         enableMaxAmount
         maxAmountText={maxAmountText}
         usePercentageKeyboardAccessory
-        onAmountFocusChange={onAmountFocusChange}
         onSelectPercentageStage={handleSelectPercentageStage}
         bottomContent={amountBoxBottom}
         boxTestID={amountBoxTestID}
         onRefreshBalance={onRefreshBalance}
+        {...amountKeypad.inputProps}
       />
       {showOverlayMask ? (
         <Stack position="absolute" w="100%" h="100%" zIndex={1} />
       ) : null}
-    </Stack>
+    </Stack>,
   );
 
   // The line brings its own space, so no line leaves no gap. Its 14 px inset

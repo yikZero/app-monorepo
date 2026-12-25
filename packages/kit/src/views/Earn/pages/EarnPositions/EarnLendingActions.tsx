@@ -50,9 +50,7 @@ import type {
 } from '@onekeyhq/shared/types/staking';
 
 import { EarnAccountMarketsError } from '../../components/desktopHome/EarnAccountMarketsError';
-import { useEarnDesktopHomeCopy } from '../../components/desktopHome/earnDesktopHomeCopy';
 import { buildKeyboardPressProps } from '../../components/desktopHome/earnDesktopPressable';
-import { EarnEmptyState } from '../../components/EarnEmptyState';
 
 import { EarnPositionHealthFactorRow } from './EarnPositionHealthFactorRow';
 import { lendingRewardsOf } from './mobile/earnLendingPositions';
@@ -71,6 +69,7 @@ import type {
   IEarnPositionMeta,
   IEarnPositionSectionAsset,
 } from './mobile/earnPositionModel';
+import type { usePortfolioBorrowRewards } from './mobile/usePortfolioBorrowRewards';
 import type { IStakePendingTx } from '../../hooks/useStakingPendingTxs';
 
 /**
@@ -79,6 +78,7 @@ import type { IStakePendingTx } from '../../hooks/useStakingPendingTxs';
  * while its change is out, and the way to read the account's markets again
  */
 export type IPortfolioLendingActions = {
+  batchRewards?: ReturnType<typeof usePortfolioBorrowRewards>;
   pendingTxs: IStakePendingTx[];
   isPendingHistoryAvailable: (networkId: string) => boolean;
   /** reads the account's markets again, as the market page's refresh does */
@@ -124,29 +124,22 @@ export function LendingMarketLoadFailed({ name }: { name?: string }) {
 
 /**
  * A lending card whose market could not be read (P190, the desktop's as
- * the phone's): under its name the card draws its own cards' shapes and reads
- * the markets again from Retry, alone; the other cards stay as they are
+ * the phone's): under its name the card says so in one line and reads the
+ * markets again from Retry, alone; the other cards stay as they are
  */
 export function LendingMarketLoadFailedCard() {
-  const intl = useIntl();
-  const earnCopy = useEarnDesktopHomeCopy();
   const actions = usePortfolioLendingActions();
   if (!actions) {
     return null;
   }
   return (
-    <EarnEmptyState
-      ghost="card"
-      testID="earn-portfolio-market-load-failed"
-      // Interim copy until earn_load_failed__title ("Couldn't load {name}")
-      // is translated; the card's header names the market
-      title={earnCopy.loadFailed}
-      action={{
-        label: intl.formatMessage({ id: ETranslations.global_retry }),
-        onPress: actions.refresh,
-        testID: 'earn-portfolio-market-retry',
-      }}
-    />
+    // The card's header names the market
+    <Stack testID="earn-portfolio-market-load-failed">
+      <EarnAccountMarketsError
+        testID="earn-portfolio-market-retry"
+        onRetry={actions.refresh}
+      />
+    </Stack>
   );
 }
 
@@ -202,11 +195,13 @@ export function LendingCardScope({
     marketAddress: market.market.marketAddress,
     accountId: market.accountId,
     accountAddress: market.accountAddress,
-    enabled: Boolean(market.accountAddress),
+    enabled: !actions?.batchRewards && Boolean(market.accountAddress),
   });
+  const batchRewards = actions?.batchRewards;
   const refreshRewards = useCallback(() => {
-    void runRewardsRefresh();
-  }, [runRewardsRefresh]);
+    if (batchRewards) void batchRewards.refresh();
+    else void runRewardsRefresh();
+  }, [batchRewards, runRewardsRefresh]);
   const settledCount = actions?.settledCount ?? 0;
   const seenSettledCountRef = useRef(settledCount);
   useEffect(() => {
@@ -215,10 +210,15 @@ export function LendingCardScope({
     }
     seenSettledCountRef.current = settledCount;
     void refreshEModeStatus();
-    refreshRewards();
-  }, [refreshEModeStatus, refreshRewards, settledCount]);
+    if (!batchRewards) refreshRewards();
+  }, [batchRewards, refreshEModeStatus, refreshRewards, settledCount]);
   const visibleEModeStatus = isError ? null : eModeStatus;
-  const visibleRewards = isRewardsError ? null : borrowRewards;
+  const marketRewards = isRewardsError ? null : borrowRewards;
+  const batchItem =
+    batchRewards && !readOnly ? batchRewards.get(market) : undefined;
+  const visibleRewards = batchRewards
+    ? (batchItem?.rewards ?? null)
+    : marketRewards;
   const value = useMemo(
     () => ({
       market,
@@ -585,8 +585,8 @@ export function useLendingCardRewards():
     onClaimed: handleClaimed,
   });
   const rewards = useMemo(
-    () => lendingRewardsOf(card?.borrowRewards),
-    [card?.borrowRewards],
+    () => lendingRewardsOf(card?.borrowRewards, Boolean(actions?.batchRewards)),
+    [card?.borrowRewards, actions?.batchRewards],
   );
   const networkId = card?.market.market.networkId;
   return useMemo(() => {
@@ -597,11 +597,17 @@ export function useLendingCardRewards():
     return {
       rewards,
       networkId,
-      isAvailable: actions?.isPendingHistoryAvailable(networkId) ?? false,
+      isAvailable: Boolean(
+        rewards.viewOnly || actions?.isPendingHistoryAvailable(networkId),
+      ),
       isPending: (row: IEarnLendingRewardRow) =>
         !row.isElsewhere && pendingIds.has(row.claimId),
       open: () => {
-        if (!actions?.isPendingHistoryAvailable(networkId)) return;
+        if (
+          !actions ||
+          (!rewards.viewOnly && !actions.isPendingHistoryAvailable(networkId))
+        )
+          return;
         actions?.onOpenWindow();
         openRewardsDialog();
       },

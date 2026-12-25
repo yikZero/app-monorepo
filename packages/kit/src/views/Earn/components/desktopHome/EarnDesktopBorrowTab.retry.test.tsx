@@ -17,6 +17,14 @@ import type { IEarnDesktopLoanPair } from './earnDesktopHome.utils';
 // Off native, the tab's wide layout and the desktop design both start at
 // 768 px
 let mockIsWide = true;
+let mockDirectory = false;
+const mockGetLoanPairs = jest.fn();
+jest.mock('@onekeyhq/kit/src/background/instance/backgroundApiProxy', () => ({
+  serviceStaking: {
+    getBorrowLoanPairs: (...params: unknown[]): unknown =>
+      mockGetLoanPairs(...params),
+  },
+}));
 
 jest.mock('@onekeyhq/components', () => {
   const Box = ({
@@ -109,10 +117,13 @@ jest.mock('react-intl', () => ({
   useIntl: () => ({ formatMessage: ({ id }: { id: string }) => id }),
 }));
 jest.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
-jest.mock('@onekeyhq/shared/src/platformEnv', () => ({ isNative: false }));
+jest.mock('@onekeyhq/shared/src/platformEnv', () => ({
+  isNative: false,
+  isDesktop: true,
+}));
 jest.mock('../../hooks/useEarnLayout', () => ({
   isEarnDesktopDesignPlatform: () => true,
-  useIsEarnDesktopDesign: () => mockIsWide,
+  useIsEarnDesktopDesign: () => mockIsWide && mockDirectory,
   useIsEarnWindowColumns: () => true,
 }));
 jest.mock('@onekeyhq/kit/src/components/ListItem', () => ({
@@ -154,8 +165,35 @@ jest.mock('../NetworkFilterControl', () => ({
     </select>
   ),
 }));
+jest.mock('../EarnListEmptyState', () => ({
+  // A grey figure, which reads as a row still loading
+  EarnEmptyPlaceholder: () => <div data-testid="earn-empty-placeholder" />,
+  EarnEmptyFrame: ({
+    testID,
+    kind,
+    title,
+    action,
+  }: {
+    testID?: string;
+    kind?: string;
+    title: string;
+    action?: { testID?: string; label: string; onPress?: () => void };
+  }) => (
+    <div data-testid={testID} data-kind={kind}>
+      {title}
+      {action ? (
+        <button
+          type="button"
+          data-testid={action.testID}
+          onClick={action.onPress}
+        >
+          {action.label}
+        </button>
+      ) : null}
+    </div>
+  ),
+}));
 jest.mock('./EarnDesktopSearchEmpty', () => ({
-  EarnDesktopEmptyPlaceholder: () => null,
   EarnDesktopSearchEmpty: ({
     onClear,
     testID,
@@ -257,6 +295,8 @@ async function clickRetry(testID: string) {
 }
 beforeEach(() => {
   mockIsWide = true;
+  mockDirectory = false;
+  mockGetLoanPairs.mockReset();
   jest.mocked(buildLoanPairs).mockReturnValue([pair]);
 });
 
@@ -407,6 +447,8 @@ const getNetApyHint = () =>
   screen.getByTestId('earn-desktop-loans-sort-net').getAttribute('data-hint');
 
 it('explains Net APY on the sort label at the desktop design width', () => {
+  mockDirectory = true;
+  mockGetLoanPairs.mockReturnValue(new Promise(() => {}));
   render(<EarnDesktopBorrowTab {...baseProps} />);
   expect(getNetApyHint()).toBeTruthy();
   expect(screen.queryByTestId('earn-desktop-loans-net-apy-info')).toBeNull();
@@ -444,8 +486,10 @@ it('resets the pickers to the list as it opens, the table keeping its header', (
   });
   expect(screen.getByTestId('earn-desktop-loan-usdc-eth')).toBeTruthy();
   fireEvent.change(getCollateral(), { target: { value: 'eth' } });
-  // Nothing matches: the header stays over the rows' shapes
-  expect(screen.getByTestId('earn-desktop-loans-empty')).toBeTruthy();
+  // Nothing matches: the header stays over the miss
+  expect(screen.getByTestId('earn-desktop-loans-empty').dataset.kind).toBe(
+    'miss',
+  );
   expect(screen.getByTestId('earn-desktop-loans-sort-net')).toBeTruthy();
   expect(screen.getByText('global.search_no_results_title')).toBeTruthy();
   fireEvent.click(screen.getByTestId('earn-desktop-loans-reset-filters'));
@@ -458,7 +502,10 @@ it('resets the pickers to the list as it opens, the table keeping its header', (
 it('offers no Reset where it would change nothing', () => {
   jest.mocked(buildLoanPairs).mockReturnValue([usdcEth]);
   render(<EarnDesktopBorrowTab {...baseProps} />);
-  expect(screen.getByTestId('earn-desktop-loans-empty')).toBeTruthy();
+  // The pickers as they open leave no pair: a miss with nothing to reset
+  expect(screen.getByTestId('earn-desktop-loans-empty').dataset.kind).toBe(
+    'miss',
+  );
   expect(screen.getByTestId('earn-desktop-loans-sort-net')).toBeTruthy();
   expect(screen.queryByTestId('earn-desktop-loans-reset-filters')).toBeNull();
 });
@@ -476,6 +523,8 @@ it('writes a gain with no plus sign', () => {
 });
 
 it('pins the table header at the desktop design width only', () => {
+  mockDirectory = true;
+  mockGetLoanPairs.mockReturnValue(new Promise(() => {}));
   const view = render(<EarnDesktopBorrowTab {...baseProps} />);
   expect(
     screen
@@ -513,6 +562,8 @@ it('names a failed source inside the table, under its header, beside the rows th
   );
   expect(failedRow.contains(retry)).toBe(true);
   expect(failedRow.textContent).toContain('Aave Optimism');
+  // Its other columns stay empty: grey figures are a row on its way
+  expect(screen.queryAllByTestId('earn-empty-placeholder')).toHaveLength(0);
   for (const before of [
     getCollateral(),
     screen.getByTestId('earn-desktop-loans-header'),
@@ -543,4 +594,57 @@ it('keeps the frame of a list that failed to load, with its Retry', async () => 
   ).toBe(true);
   await clickRetry('earn-loans-list-retry');
   expect(retryList).toHaveBeenCalledTimes(1);
+});
+
+it('loads the wide directory independently from old markets and preserves the account retry', async () => {
+  mockDirectory = true;
+  const retryAccount = jest.fn(async () => undefined);
+  mockGetLoanPairs
+    .mockRejectedValueOnce(new Error('network'))
+    .mockResolvedValueOnce({
+      items: [
+        {
+          pairId: 'first',
+          networkId: 'evm--1',
+          provider: 'aave',
+          marketName: 'Core',
+          marketAddress: 'market',
+          marketLogoURI: '',
+          supply: { symbol: 'ETH', logoURI: '', reserveAddress: '' },
+          borrow: { symbol: 'USDC', logoURI: '', reserveAddress: 'usdc' },
+          supplyApy: '2',
+          borrowApy: '3',
+          netApy50Ltv: '-0.6',
+        },
+      ],
+      total: 1,
+      facets: {
+        supplyAssetTypes: ['eth'],
+        borrowAssetTypes: ['stable'],
+        networks: [{ networkId: 'evm--1', count: 1 }],
+      },
+    });
+  const retryList = jest.fn(async () => undefined);
+  render(
+    <EarnDesktopBorrowTab
+      {...baseProps}
+      markets={[]}
+      isLoaded={false}
+      hasListError
+      retryList={retryList}
+      yourLoans={{
+        ...baseProps.yourLoans,
+        hasError: true,
+        onRetry: retryAccount,
+      }}
+    />,
+  );
+  await screen.findByTestId('earn-loans-list-retry');
+  await clickRetry('earn-loans-list-retry');
+  expect(mockGetLoanPairs).toHaveBeenCalledTimes(2);
+  expect(retryList).not.toHaveBeenCalled();
+  expect(await screen.findByTestId('earn-desktop-loan-first')).toBeTruthy();
+  expect(screen.getByText('-0.60%')).toBeTruthy();
+  fireEvent.click(screen.getByText('retry account'));
+  expect(retryAccount).toHaveBeenCalledTimes(1);
 });

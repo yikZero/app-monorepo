@@ -6,7 +6,7 @@
  *
  * Layer A (deterministic, $0): extracts objective diff facts, platform parity,
  * storage/logging/import signals, and activates only relevant rules from the
- * 24-rule OneKey checkup catalog (`arch-brief-rules.js`).
+ * OneKey checkup catalog (`arch-brief-rules.js`).
  *
  * Layer B (optional, `gpt-6.2-sol` with fallback model support): performs read-only
  * repository-grounded architectural inspection over the activated rules, maintains
@@ -15,14 +15,32 @@
  * and downstream PR gate policies (`gateSignals` + `health`).
  */
 
-const { execFileSync, spawn } = require('node:child_process');
-const { createHash } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
-const path = require('node:path');
 
-const { DIMENSIONS, selectTriggeredRules } = require('./arch-brief-rules');
+const { collectPullDiff } = require('./agent-github-review');
+const {
+  GENERATED_DIFF_RE,
+  uniq,
+  normalizePath,
+  truncateBytes,
+  sha256,
+  parsePrDiff,
+  allowsDiffLine,
+  extractArchFacts,
+  createRepoTools,
+} = require('./arch-brief-evidence');
+const {
+  ARCH_BRIEF_RULES,
+  DIMENSIONS,
+  TEST_FILE_RE,
+  isRawConsoleRestrictedFile,
+  getRuleInlinePolicy,
+  selectTriggeredRules,
+} = require('./arch-brief-rules');
 
 const SCHEMA_VERSION = 'onekey-arch-brief:v2';
+const REVIEW_EVIDENCE_VERSION = 18;
 const SUPPORTED_SCHEMAS = new Set([
   'onekey-arch-brief:v1',
   'onekey-arch-brief:v2',
@@ -44,21 +62,28 @@ const TRUSTED_ARCH_BOT_LOGINS = new Set([
   'github-actions[bot]',
 ]);
 const EXPLICIT_CONCLUSION_LINE_RE =
-  /^(?:[-*>\s]*)?(?:conclusion|verdict|结论)\s*[:：]/i;
+  /^(?:[-*]\s+)?(?:(?:conclusion|verdict|结论)\s*[:：]|结论是)/i;
+const EXCLUSION_VERDICT_RE = /^[「“]?(?:已)?排除(?=$|[」”\s，。,:：;；.(（])/;
 const CONCLUSIVE_VERIFY_RE =
   /(?:结论\s*[:：]?\s*(?:证实|排除)|\b(?:confirmed|by design|false positive|not reproducible|wontfix)\b|证实|排除)/i;
-const INCONCLUSIVE_VERIFY_RE =
-  /(?:仍待验证|尚未完成|待核查|未证实|无法证实|不能排除|未排除|\b(?:not confirmed|unconfirmed|cannot confirm|not by design|needs verification|pending|inconclusive|unverified)\b)/i;
-const PR_WIDE_RULES = new Set(['SCOPE-05']);
+const INCONCLUSIVE_VERIFY_PATTERNS = [
+  /(?:仍?待验证|尚未完成|待核查|未证实|无法证实|不能排除|未排除|不排除|无法排除|排除不了|\b(?:not confirmed|unconfirmed|cannot confirm|not by design|needs verification|inconclusive|unverified)\b)/i,
+  // A verification status can be followed by a qualifier such as "until QA signs off".
+  /\b(?:verification|this|it|the finding)\s+(?:is|remains)(?:\s+still)?\s+pending\b/i,
+  // A short verdict can name the check, including its platform. Require the
+  // check to end the phrase so evidence like "pending review requests" stays evidence.
+  /\bpending\b(?=\s*(?:$|[.,;:!?—–/()])|\s+(?:on|for|until)\b|\s+(?:(?:further|manual|local|qa|android|ios|desktop|web|extension|windows|macos|linux)\s+)*(?:verification|confirmation|investigation|review|retesting|checks?|testing)\b(?=\s*(?:$|[.,;:!?—–/()])|\s+(?:on|for|until|of|by|in|with|before|after|across)\b))/i,
+];
+const PR_WIDE_RULES = new Set(['SCOPE-05', 'SCOPE-06']);
 const DEFAULT_MODEL = 'gpt-6.2-sol';
 const DEFAULT_FALLBACK_MODEL = '';
 const DEFAULT_REASONING_EFFORT = 'medium';
 const DEFAULT_MAX_OUTPUT_TOKENS = 12_000;
 const MAX_TOOL_TURNS = 8;
-const MAX_TOOL_BYTES = 12_000;
-const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_DIFF_PROMPT_BYTES = 32_000;
 const MAX_EMBEDDED_JSON_BYTES = 28_000;
+const COMPLETE_SCAN_COVERAGE = { status: 'complete', reasons: [] };
+const SCAN_DEFERRED_NOTE = 'Static scan coverage incomplete (not re-evaluated)';
 const VALID_REASONING_EFFORTS = new Set([
   'low',
   'medium',
@@ -67,48 +92,6 @@ const VALID_REASONING_EFFORTS = new Set([
   'max',
 ]);
 const REASONING_MODEL_RE = /^(?:gpt-6|gpt-5|o[134])/i;
-
-// Block VCS metadata, dependencies, dotfile credentials, and binary keystore artifacts,
-// while allowing all tracked wallet source files (including packages/core/src/secret/*.ts).
-const PRIVATE_PATH_RE =
-  /^(?:\.git|node_modules|\.env(?:\..*)?|.*\.env(?:\..*)?|\.(?:ssh|aws|gnupg|kube|npmrc|netrc|pypirc|gitconfig)|id_(?:rsa|dsa|ecdsa|ed25519)(?:\..*)?|.*\.(?:pem|key|p8|p12|pfx|jks|keystore|kdbx|mobileprovision)|(?:credentials|service[._-]?account(?:[._-].*)?)\.json)$/i;
-
-const TEST_FILE_RE =
-  /(?:^|\/)(?:__tests__|__mocks__|e2e|tests?)\/|\.(?:test|spec|node-test|e2e)\.[cm]?[jt]sx?$/i;
-const JS_SOURCE_FILE_RE = /\.[cm]?[jt]sx?$/i;
-const GENERATED_DIFF_RE =
-  /\/locale\/json\/|(?:^|\/)(?:yarn\.lock|module-id-registry\.json|translations\.ts)$/i;
-const COMMENT_LINE_RE = /^(?:\/\/|\/\*|\*\/|\*\s|#(?:\s|!))/;
-
-const PLATFORM_EXT_RE =
-  /^(.*)\.(ios|android|native|desktop|web|ext)(\.[cm]?[jt]sx?)$/i;
-
-const SHARED_COMPONENT_RE = /^packages\/components\/src\//;
-const BUILD_CONFIG_RE =
-  /(?:^|\/)(?:rspack|webpack|metro|babel|tsconfig)[^/]*\.(?:[cm]?js|ts|json)$|(?:^|\/)(?:package\.json|yarn\.lock|Dockerfile|Podfile(?:\.lock)?|build\.gradle)$/i;
-const STORAGE_FILE_RE =
-  /(?:SimpleDbEntity|dbs\/simple\/|dbs\/local\/|mmkv|tableStore|appStorage|jotai\/states|realm|indexeddb|sqlite)/i;
-const CORE_CRYPTO_RE =
-  /(?:^packages\/core\/src\/(?:secret|chains|api)\/|vaults\/|signing|keyring|hardware|mnemonic|src-electron\/(?:preload|ipc|main)|apps\/desktop\/app\/(?:preload|app|ipc)|manifest(?:\.[^/]+)?\.json$)/i;
-
-const RAW_CONSOLE_RE = /\bconsole\.(?:log|warn|error|debug|info)\s*\(/;
-const SENSITIVE_LOG_RE =
-  /\b(?:console\.\w+|logger\.\w+|defaultLogger\.\w+|OneKeyLog\.\w+|Sentry\.\w+|LogToServer|trackEvent)\b.*\b(?:mnemonic|seed|privateKey|secret|password|pin\b|xpub|accessToken|refreshToken|balance|address|entropy|passphrase)\b/i;
-const SILENT_CATCH_RE =
-  /catch\s*(?:\([^)]*\))?\s*\{\s*\}|\.catch\(\s*\(\s*\)\s*=>\s*(?:\{\s*\}|undefined|null)\s*\)/;
-const ASYNC_ERROR_RE = /\btry\s*\{|\.catch\s*\(|\bthrow\s+new\s+Error\b/;
-const UI_THROW_RE = /\bthrow\s+new\s+(?:Error|TypeError|RangeError)\b/;
-const EXPO_WRAPPER_RE = /\bfrom\s+['"]expo-[a-z0-9-]+['"]/;
-const MMKV_DIFF_RE =
-  /\b(?:SimpleDbEntity|MMKV|createMMKV|onekey-app-storage|onekey-jotai-states|appStorage|tableStore)\b/;
-const GLOBAL_ATOM_RE =
-  /\b(?:globalAtom|contextAtom|createGlobalAtom|globalAtomPersisted)\s*\(/;
-const SINGLETON_MUTABLE_RE =
-  /\bthis\.[a-zA-Z_$][\w$]*\s*=\s*|new\s+(?:Map|Set)\s*\(/;
-const POLLING_FOCUS_RE =
-  /\b(?:setInterval|useFocusEffect|AppState\.addEventListener|visibilitychange|focusRevalidate|refetchInterval)\b/;
-const SECURITY_DIFF_RE =
-  /\b(?:Content-Security-Policy|webPreferences|contextIsolation|nodeIntegration|ipcMain\.handle|ipcRenderer\.invoke|dangerouslySetInnerHTML|eval\s*\(|file:\/\/|stripe\.com|intercom|verifyPassword|verifyPin)\b/i;
 
 const CELL_ESCAPE_MAP = {
   '\\': '\\\\',
@@ -131,52 +114,6 @@ function escapeCell(value) {
     .trim();
 }
 
-function uniq(items) {
-  return [...new Set((items || []).filter(Boolean))];
-}
-
-function normalizePath(filePath) {
-  if (!filePath || typeof filePath !== 'string') return '';
-  let clean = filePath.trim();
-  if (clean.startsWith('"') && clean.endsWith('"') && clean.length >= 2) {
-    clean = clean.slice(1, -1);
-  }
-  return clean
-    .replace(/^a\/|^b\//, '')
-    .replace(/^\.\//, '')
-    .trim();
-}
-
-function validRelativePath(value) {
-  return (
-    typeof value === 'string' &&
-    value.length > 0 &&
-    !path.isAbsolute(value) &&
-    !/[:\\]/.test(value) &&
-    !Array.from(value).some((character) => character < ' ') &&
-    value
-      .split('/')
-      .every((part) => part !== '..' && !PRIVATE_PATH_RE.test(part))
-  );
-}
-
-function truncateBytes(value, maxBytes) {
-  const bytes = Buffer.from(String(value || ''));
-  const marker = '\n[truncated]';
-  return bytes.length <= maxBytes
-    ? String(value || '')
-    : `${bytes
-        .subarray(0, maxBytes - marker.length)
-        .toString('utf8')
-        .replace(/\uFFFD$/, '')}${marker}`;
-}
-
-function sha256(value) {
-  return createHash('sha256')
-    .update(String(value || ''))
-    .digest('hex');
-}
-
 function stableStringify(value) {
   if (value === null || typeof value !== 'object') {
     return JSON.stringify(value);
@@ -195,11 +132,32 @@ function stableStringify(value) {
 }
 
 function computeSemanticDigest(facts, triggeredRules) {
+  // Preserve executable classifications while allowing the same hunks to shift.
+  const executableSignals = [
+    'rawConsoleHits',
+    'silentCatchHits',
+    'sensitiveLogHits',
+  ];
+  const executableLines = new Set(
+    executableSignals.flatMap((key) =>
+      (facts.signals?.[key] || []).map(
+        ({ file, line }) => `${key}:${file}:${line}`,
+      ),
+    ),
+  );
   const diffHunks = (facts.diffFiles || [])
     .map((file) => {
       const normalizedLines = (file.hunkLines || [])
         .filter((line) => !line.startsWith('@@ '))
-        .map((line) => line.replace(/^\[(?:head|base):\d+\]\s*/, ''));
+        .map((line) =>
+          line.replace(/^\[(head|base):(\d+)\]\s*/, (_match, side, number) => {
+            if (side !== 'head') return '';
+            const anchor = `${file.path}:${number}`;
+            return executableSignals
+              .filter((key) => executableLines.has(`${key}:${anchor}`))
+              .join(',');
+          }),
+        );
       return {
         path: file.path,
         added: file.added || 0,
@@ -208,15 +166,25 @@ function computeSemanticDigest(facts, triggeredRules) {
       };
     })
     .toSorted((a, b) => a.path.localeCompare(b.path));
+  const signalFiles = Object.fromEntries(
+    Object.entries(facts.signals || {})
+      .filter(([key, value]) => key.endsWith('Files') && Array.isArray(value))
+      .map(([key, value]) => [key, [...value].toSorted()])
+      .toSorted(([left], [right]) => left.localeCompare(right)),
+  );
   return sha256(
     stableStringify({
       schema: SCHEMA_VERSION,
-      reviewEvidence: 6,
+      reviewEvidence: REVIEW_EVIDENCE_VERSION,
       title: facts.title || '',
       body: facts.body || '',
+      jiraKeys: facts.prPurity?.jiraKeys,
+      isSyncOrReleasePr: facts.prPurity?.isSyncOrReleasePr,
       changedFiles: [...(facts.changedFiles || [])].toSorted(),
       triggeredRules: triggeredRules.map((rule) => rule.id).toSorted(),
+      signalFiles,
       diffHunks,
+      scanCoverage: facts.scanCoverage || COMPLETE_SCAN_COVERAGE,
     }),
   );
 }
@@ -226,7 +194,7 @@ function computeInputDigest(facts, triggeredRules) {
   return sha256(
     stableStringify({
       schema: SCHEMA_VERSION,
-      reviewEvidence: 6,
+      reviewEvidence: REVIEW_EVIDENCE_VERSION,
       baseSha: facts.baseSha || null,
       headSha: facts.headSha || null,
       semanticDigest,
@@ -247,6 +215,27 @@ function buildFindingKey(ruleId, itemOrPath) {
     );
   }
   return `${ruleId}:${targetPath || 'PR'}`;
+}
+
+// Thread deduplication stays rule/path based. A verification only applies to
+// the particular risk and evidence shown to the reviewer.
+function stickyFingerprint(item) {
+  return (
+    item.stickyFingerprint ??
+    sha256(
+      stableStringify({
+        finding: item.finding,
+        question: item.questionForFinder || item.verifyHint,
+        evidence: item.changeEvidence,
+        anchor: item.diffAnchor,
+        files: item.files,
+      }),
+    ).slice(0, 16)
+  );
+}
+
+function stickyVerificationKey(item) {
+  return `${buildFindingKey(item.ruleId, item)}#${stickyFingerprint(item)}`;
 }
 
 function parseInlineRuleId(body) {
@@ -288,10 +277,47 @@ function parseAuthorizedWaivers(issueComments) {
   return [...byRuleId.values()];
 }
 
-function detectPrStage(priorContext, cache) {
+// Only explicit, single-command issue comments can settle a sticky lead.
+// Bind to the reviewed revision so a later push cannot inherit a dismissal.
+function parseStickyVerifications(comments, headSha) {
+  const latest = new Map();
+  for (const comment of comments || []) {
+    const match = String(comment?.body || '')
+      .trim()
+      .match(
+        /^Verify ([a-f0-9]{12}) ([A-Z]+-\d{2}:.+?#[a-f0-9]{16}) (排除|证实|仍待验证)\s+(\S[\s\S]*)$/,
+      );
+    if (
+      match &&
+      !/^\s*Verify [a-f0-9]{12} /m.test(match[4]) &&
+      match[1] === headSha?.slice(0, 12) &&
+      comment.user?.type === 'User' &&
+      comment.user.login &&
+      AUTHORIZED_WAIVER_ASSOCIATIONS.has(comment.author_association)
+    ) {
+      latest.set(match[2], {
+        verificationKey: match[2],
+        headSha,
+        verdict: match[3],
+        createdAt: comment.created_at,
+        author: comment.user.login,
+        body: `${match[3]} ${match[4]}`,
+      });
+    }
+  }
+  return [...latest.values()];
+}
+
+// Re-evaluating the same revision after a title/body edit is still one review.
+function priorReviewCount(cache, headSha) {
+  const runs = Number(cache?.runCount || 0);
+  return headSha && cache?.headSha === headSha ? Math.max(0, runs - 1) : runs;
+}
+
+function detectPrStage(priorContext, cache, headSha) {
   const totalThreads = Number(priorContext?.totalReviewThreads || 0);
   const commitCount = Number(priorContext?.commitCount || 0);
-  const priorRuns = Number(cache?.runCount || 0);
+  const priorRuns = priorReviewCount(cache, headSha);
   if (totalThreads >= 6 || commitCount >= 12 || priorRuns >= 2) {
     return 'converging';
   }
@@ -306,6 +332,7 @@ function buildHealth(
     usedModel = null,
     fallbackAttempted = false,
     priorContext = null,
+    scanCoverage = COMPLETE_SCAN_COVERAGE,
   } = {},
 ) {
   let status = 'ok';
@@ -316,6 +343,11 @@ function buildHealth(
         ? 'skipped'
         : 'degraded';
   }
+  let reason = fallbackReason || null;
+  if (scanCoverage.status === 'incomplete') {
+    if (!reason || status === 'skipped') reason = 'static_scan_incomplete';
+    status = 'degraded';
+  }
   const priorContextWarnings = Array.isArray(priorContext?.warnings)
     ? priorContext.warnings.slice(0, 8)
     : [];
@@ -324,7 +356,8 @@ function buildHealth(
   return {
     status,
     mode,
-    reason: fallbackReason || null,
+    reason,
+    scanCoverage,
     primaryModel: primaryModel || null,
     usedModel: usedModel || null,
     fallbackAttempted: Boolean(fallbackAttempted),
@@ -347,21 +380,58 @@ function isTrustedArchBotThread(thread) {
   return Boolean(thread?.ruleId || parseInlineRuleId(thread?.body));
 }
 
-function evaluateVerificationReplyVerdict(text) {
-  const body = String(text || '').trim();
-  if (!body) return 'neutral';
-  const lines = body
+function startsUncertaintyStatement(line) {
+  // Evidence may describe past uncertainty or a pending promise. Only a
+  // statement about the current verdict can retract an earlier exclusion.
+  const contrast = /^(?:however|but|yet)\b[,;:—–-]?(?:\s+|$)/i;
+  return INCONCLUSIVE_VERIFY_PATTERNS.some((pattern) => {
+    const match = pattern.exec(line);
+    if (!match) return false;
+    const prefix = line.slice(0, match.index).trim();
+    const statement = prefix.replace(contrast, '');
+    return (
+      !statement ||
+      /^(?:但|不过|目前|现在)?仍?$/.test(prefix) ||
+      /^(?:(?:verification|this|it|the finding) (?:is|remains)(?: still)?|still)$/i.test(
+        statement,
+      )
+    );
+  });
+}
+
+function verificationVerdictLine(text) {
+  const lines = String(text || '')
     .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  // Prefer the final explicit Conclusion/结论 line when present so earlier prose
-  // describing past uncertainty does not override the final verdict.
-  const explicitLine = lines.findLast((line) =>
-    EXPLICIT_CONCLUSION_LINE_RE.test(line),
-  );
-  const target = explicitLine || body;
-  if (INCONCLUSIVE_VERIFY_RE.test(target)) {
+    .map((line) => line.replaceAll('**', '').trim())
+    .filter((line) => line && !line.startsWith('>'));
+  let verdict = '';
+  for (const [index, line] of lines.entries()) {
+    if (EXPLICIT_CONCLUSION_LINE_RE.test(line)) {
+      const next = lines[index + 1];
+      if (line.replace(EXPLICIT_CONCLUSION_LINE_RE, '').trim()) verdict = line;
+      else if (next && !EXPLICIT_CONCLUSION_LINE_RE.test(next))
+        verdict = [line, next].join(' ');
+    } else if (/^证实[。.]?$/.test(line) || startsUncertaintyStatement(line)) {
+      verdict = line;
+    } else if (!verdict && EXCLUSION_VERDICT_RE.test(line)) {
+      // Ruling out a cause in the evidence cannot dismiss a pending finding.
+      verdict = line;
+    }
+  }
+  return verdict || lines.join(' ');
+}
+
+function evaluateVerificationReplyVerdict(text) {
+  const target = verificationVerdictLine(text)
+    .replace(EXPLICIT_CONCLUSION_LINE_RE, '')
+    .trim();
+  if (INCONCLUSIVE_VERIFY_PATTERNS.some((pattern) => pattern.test(target)))
     return 'inconclusive';
+  if (
+    EXCLUSION_VERDICT_RE.test(target) ||
+    /^(?:(?:this is (?:a )?)?false positive\b|not reproducible\b)/i.test(target)
+  ) {
+    return 'excluded';
   }
   if (CONCLUSIVE_VERIFY_RE.test(target)) {
     return 'conclusive';
@@ -370,10 +440,12 @@ function evaluateVerificationReplyVerdict(text) {
 }
 
 function isConclusiveVerificationReply(text) {
-  return evaluateVerificationReplyVerdict(text) === 'conclusive';
+  return ['conclusive', 'excluded'].includes(
+    evaluateVerificationReplyVerdict(text),
+  );
 }
 
-function findAuthorizedVerificationSettlement(thread) {
+function findAuthorizedVerificationReply(thread) {
   let candidates = [];
   if (Array.isArray(thread?.replies) && thread.replies.length > 0) {
     candidates = [...thread.replies].toReversed();
@@ -396,25 +468,72 @@ function findAuthorizedVerificationSettlement(thread) {
       AUTHORIZED_WAIVER_ASSOCIATIONS.has(association)
     ) {
       const verdict = evaluateVerificationReplyVerdict(reply.body);
-      // A newer authorized retraction/pending reply immediately reopens the finding.
-      if (verdict === 'inconclusive') {
-        return null;
-      }
-      if (verdict === 'conclusive') {
-        return reply;
-      }
+      // A confirmed risk or pending verdict supersedes an earlier exclusion.
+      if (verdict !== 'neutral')
+        return { ...reply, excluded: verdict === 'excluded' };
     }
   }
   return null;
 }
 
-function isAuthorizedVerificationSettlement(thread) {
-  return Boolean(findAuthorizedVerificationSettlement(thread));
+function inlineBodyHash(item) {
+  const body = inlineCommentBody(item, buildFindingKey(item.ruleId, item));
+  return body ? sha256(body) : null;
+}
+
+function findInlineReply(item, threads, headSha) {
+  const anchor = item.diffAnchor;
+  if (!headSha || !anchor) return null;
+  // Rule/path is sufficient for publication deduplication, never for dismissal.
+  // A retry after the sticky update may publish the clipped cached body.
+  const expected = new Set(
+    [item.inlineBodyHash, inlineBodyHash(item)].filter(Boolean),
+  );
+  const thread =
+    expected.size > 0 &&
+    threads.findLast(
+      (t) =>
+        t.originalCommit === headSha &&
+        t.isOutdated === false &&
+        t.path === anchor.path &&
+        t.line === anchor.line &&
+        t.side === anchor.side &&
+        isTrustedArchBotThread(t) &&
+        expected.has(sha256(t.body)),
+    );
+  return findAuthorizedVerificationReply(thread);
+}
+
+function findExclusion(item, priorContext, headSha) {
+  const key = stickyVerificationKey(item);
+  const command = headSha
+    ? priorContext?.stickyVerifications?.find(
+        (entry) => entry.headSha === headSha && entry.verificationKey === key,
+      )
+    : null;
+  const reply =
+    getRuleInlinePolicy(item.ruleId) === 'inline'
+      ? findInlineReply(item, priorContext?.reviewThreads || [], headSha)
+      : null;
+  // A later confirmation or retraction must also supersede the other channel.
+  if (!reply) return command?.verdict === '排除' ? command : null;
+  if (!command) return reply.excluded ? reply : null;
+  const order = Date.parse(command.createdAt) - Date.parse(reply.createdAt);
+  if (order > 0) return command.verdict === '排除' ? command : null;
+  if (order < 0) return reply.excluded ? reply : null;
+  return command.verdict === '排除' && reply.excluded ? command : null;
 }
 
 function buildFindingLedger(
   items,
-  { cache = null, priorContext = null, skippedRuleIds = null } = {},
+  {
+    headSha = null,
+    cache = null,
+    priorContext = null,
+    skippedRuleIds = null,
+    scanCoverage = COMPLETE_SCAN_COVERAGE,
+    scanAffectedPaths = new Set(),
+  } = {},
 ) {
   const skippedRules =
     skippedRuleIds instanceof Set
@@ -423,32 +542,6 @@ function buildFindingLedger(
   const waiversByRule = new Map(
     (priorContext?.waivers || []).map((entry) => [entry.ruleId, entry]),
   );
-  const priorThreads = priorContext?.reviewThreads || [];
-  const archThreadsByKey = new Map();
-  const archThreadsByRule = new Map();
-  for (const thread of priorThreads) {
-    // Verify trusted bot origin strictly; never trust a marker pasted by a non-bot user.
-    if (isTrustedArchBotThread(thread)) {
-      const ruleId = thread.ruleId || parseInlineRuleId(thread.body);
-      const key = buildFindingKey(ruleId, thread.path);
-      const existing = archThreadsByKey.get(key);
-      if (
-        !existing ||
-        isAuthorizedVerificationSettlement(thread) ||
-        (!isAuthorizedVerificationSettlement(existing) &&
-          thread.isResolved &&
-          !existing.isResolved)
-      ) {
-        archThreadsByKey.set(key, { ...thread, ruleId });
-      }
-      if (ruleId) {
-        const list = archThreadsByRule.get(ruleId) || [];
-        list.push({ ...thread, ruleId });
-        archThreadsByRule.set(ruleId, list);
-      }
-    }
-  }
-
   const ledgerByKey = new Map();
   const activeKeys = new Set();
 
@@ -457,23 +550,13 @@ function buildFindingLedger(
       const findingKey = buildFindingKey(item.ruleId, item);
       activeKeys.add(findingKey);
       const waiver = waiversByRule.get(item.ruleId);
-      const matchedThread =
-        archThreadsByKey.get(findingKey) ||
-        (archThreadsByRule.get(item.ruleId) || []).find(
-          (t) =>
-            !t.path ||
-            item.diffAnchor?.path === t.path ||
-            (item.files || []).includes(t.path),
-        ) ||
-        null;
-
       let state = 'OPEN';
       let resolutionNote = null;
       let resolvedBy = null;
 
       const settlement =
-        item.status === 'NEEDS_VERIFY' && matchedThread
-          ? findAuthorizedVerificationSettlement(matchedThread)
+        item.status === 'NEEDS_VERIFY'
+          ? findExclusion(item, priorContext, headSha)
           : null;
 
       if (waiver) {
@@ -482,18 +565,12 @@ function buildFindingLedger(
         resolvedBy = waiver.by;
       } else if (settlement) {
         // NEEDS_DECISION can only be settled by explicit authorized Approve/Waive;
-        // NEEDS_VERIFY requires a conclusive reply from an authorized reviewer on a trusted bot thread.
+        // Sticky commands carry an explicit verdict. Only inline replies need free-text parsing.
         state = 'ACKNOWLEDGED';
-        const lines = String(settlement.body)
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter(Boolean);
-        const verdictLine = lines.findLast((line) =>
-          isConclusiveVerificationReply(line),
-        );
-        resolutionNote = (verdictLine || lines.join(' '))
-          .replace(/\s+/g, ' ')
-          .slice(0, 180);
+        const verdictLine = settlement.verdict
+          ? settlement.body
+          : verificationVerdictLine(settlement.body);
+        resolutionNote = verdictLine.replace(/\s+/g, ' ').slice(0, 180);
         resolvedBy = settlement.author || null;
       }
 
@@ -511,10 +588,25 @@ function buildFindingLedger(
     }
   }
 
+  const scanPathsTruncated = scanCoverage.reasons.some(
+    ({ truncated }) => truncated,
+  );
   for (const prev of cache?.ledger || []) {
     if (prev?.findingKey && !activeKeys.has(prev.findingKey)) {
       if (prev.state === 'WAIVED' || prev.state === 'FIXED') {
         ledgerByKey.set(prev.findingKey, prev);
+      } else if (
+        scanCoverage.status === 'incomplete' &&
+        (scanPathsTruncated ||
+          PR_WIDE_RULES.has(prev.ruleId) ||
+          !prev.path ||
+          scanAffectedPaths.has(prev.path))
+      ) {
+        ledgerByKey.set(prev.findingKey, {
+          ...prev,
+          state: 'DEFERRED',
+          resolutionNote: SCAN_DEFERRED_NOTE,
+        });
       } else if (skippedRules.has(prev.ruleId)) {
         // Never mark an un-evaluated/skipped rule (e.g. SCOPE-05 in converging stage) as FIXED.
         ledgerByKey.set(prev.findingKey, {
@@ -522,7 +614,11 @@ function buildFindingLedger(
           state: 'DEFERRED',
           resolutionNote: 'Skipped in current PR stage (not re-evaluated)',
         });
-      } else if (prev.state === 'OPEN' || prev.state === 'ACKNOWLEDGED') {
+      } else if (
+        prev.state === 'OPEN' ||
+        prev.state === 'ACKNOWLEDGED' ||
+        prev.state === 'DEFERRED'
+      ) {
         ledgerByKey.set(prev.findingKey, {
           ...prev,
           state: 'FIXED',
@@ -644,6 +740,12 @@ function relocateDiffAnchor(diffAnchor, filesByPath) {
   );
   if (
     exactEntry &&
+    allowsDiffLine(
+      file,
+      diffAnchor.side,
+      diffAnchor.line,
+      exactEntry.slice(exactPrefix.length),
+    ) &&
     sha256(exactEntry.slice(exactPrefix.length).trim()) ===
       diffAnchor.lineDigest
   ) {
@@ -659,7 +761,7 @@ function relocateDiffAnchor(diffAnchor, filesByPath) {
         const content = entry.slice(markerEnd + 1 + sign.length).trim();
         if (
           Number.isSafeInteger(lineNum) &&
-          !file.commentOnlyLines.has(`${diffAnchor.side}:${lineNum}`) &&
+          allowsDiffLine(file, diffAnchor.side, lineNum, content) &&
           sha256(content) === diffAnchor.lineDigest
         ) {
           matches.push(lineNum);
@@ -717,416 +819,6 @@ function evaluateGateCompatibility(
   };
 }
 
-function scanDiffComment(text, openComment, isJsx) {
-  const tokens =
-    /\/\/|\/\*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60(?:\\.|[^\x60\\])*\x60/g;
-  let offset = 0;
-  let hasCode = false;
-  let hasComment = false;
-  let block = openComment;
-  while (offset < text.length || block) {
-    if (block) {
-      const end = text.indexOf('*/', offset);
-      if (end === -1) return { block, only: !hasCode };
-      hasComment = true;
-      offset = end + 2;
-      if (block === 'jsx') {
-        offset += text.slice(offset).match(/^\s*\}/)?.[0].length || 0;
-      }
-      block = null;
-    }
-    tokens.lastIndex = offset;
-    const match = tokens.exec(text);
-    const prefix = text.slice(offset, match?.index ?? text.length).trim();
-    if (match?.[0] === '/*') {
-      block = isJsx && prefix === '{' && !hasCode ? 'jsx' : 'plain';
-      hasCode ||= Boolean(prefix) && block !== 'jsx';
-      offset = tokens.lastIndex;
-    } else {
-      hasCode ||= Boolean(prefix) || Boolean(match && match[0] !== '//');
-      if (match?.[0] === '//') hasComment = true;
-      if (!match || match[0] === '//') break;
-      offset = tokens.lastIndex;
-    }
-  }
-  return { block, only: hasComment && !hasCode };
-}
-
-function parsePrDiff(diffText) {
-  const files = [];
-  if (!diffText || typeof diffText !== 'string') return files;
-  const lines = diffText.split(/\r?\n/);
-  let current = null;
-  let leftLine = 0;
-  let rightLine = 0;
-  let inHunk = false;
-  let leftComment = null;
-  let rightComment = null;
-
-  for (const line of lines) {
-    if (line.startsWith('diff --git ')) {
-      inHunk = false;
-      leftComment = null;
-      rightComment = null;
-      const match = line.match(/^diff --git\s+(\S+)\s+(\S+)/);
-      const filePath = match ? normalizePath(match[2]) : '';
-      current = {
-        path: filePath,
-        added: 0,
-        deleted: 0,
-        isNewFile: false,
-        isDeletedFile: false,
-        addedLines: [],
-        hunkLines: [],
-        commentOnlyLines: new Set(),
-      };
-      if (filePath) files.push(current);
-    } else if (current) {
-      if (!inHunk && line.startsWith('--- /dev/null')) {
-        current.isNewFile = true;
-      } else if (!inHunk && line.startsWith('+++ /dev/null')) {
-        current.isDeletedFile = true;
-      } else if (!inHunk && line.startsWith('+++ ')) {
-        const rightPath = normalizePath(line.slice(4));
-        if (rightPath && rightPath !== '/dev/null') {
-          current.path = rightPath;
-        }
-      } else if (line.startsWith('@@ ')) {
-        const hunkMatch = line.match(
-          /^@@\s+-(\d+)(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@/,
-        );
-        inHunk = Boolean(hunkMatch);
-        if (inHunk) {
-          if (leftLine !== Number(hunkMatch[1])) leftComment = null;
-          if (rightLine !== Number(hunkMatch[2])) rightComment = null;
-          leftLine = Number(hunkMatch[1]);
-          rightLine = Number(hunkMatch[2]);
-          current.hunkLines.push(line);
-        }
-      } else if (inHunk && /^[+ -]/.test(line)) {
-        const text = line.slice(1);
-        // Shell globs can look like a block comment opener.
-        const isJsSource = JS_SOURCE_FILE_RE.test(current.path);
-        const isJsx = /\.[jt]sx$/i.test(current.path);
-        if (isJsSource && !line.startsWith('+')) {
-          const state = scanDiffComment(text, leftComment, isJsx);
-          leftComment = state.block;
-          if (state.only) current.commentOnlyLines.add(`LEFT:${leftLine}`);
-        }
-        if (isJsSource && !line.startsWith('-')) {
-          const state = scanDiffComment(text, rightComment, isJsx);
-          rightComment = state.block;
-          if (state.only) current.commentOnlyLines.add(`RIGHT:${rightLine}`);
-        }
-        if (line.startsWith('+')) {
-          current.added += 1;
-          current.addedLines.push({ line: rightLine, text });
-          current.hunkLines.push(`[head:${rightLine}] ${line}`);
-          rightLine += 1;
-        } else if (line.startsWith('-')) {
-          current.deleted += 1;
-          current.hunkLines.push(`[base:${leftLine}] ${line}`);
-          leftLine += 1;
-        } else if (line.startsWith(' ')) {
-          current.hunkLines.push(`[head:${rightLine}] ${line}`);
-          leftLine += 1;
-          rightLine += 1;
-        }
-      }
-    }
-  }
-  return files;
-}
-
-function detectPackageBucket(filePath) {
-  if (filePath.startsWith('packages/shared/')) return 'shared';
-  if (filePath.startsWith('packages/components/')) return 'components';
-  if (filePath.startsWith('packages/core/')) return 'core';
-  if (filePath.startsWith('packages/kit-bg/')) return 'kit-bg';
-  if (filePath.startsWith('packages/kit/')) return 'kit';
-  if (filePath.startsWith('apps/mobile/')) return 'apps/mobile';
-  if (filePath.startsWith('apps/desktop/')) return 'apps/desktop';
-  if (filePath.startsWith('apps/ext/')) return 'apps/ext';
-  if (filePath.startsWith('apps/web/')) return 'apps/web';
-  if (filePath.startsWith('.github/')) return '.github';
-  if (filePath.startsWith('development/')) return 'development';
-  return 'other';
-}
-
-function buildPlatformMatrix(changedFiles, repoRoot) {
-  const groups = new Map();
-  for (const file of changedFiles) {
-    const match = file.match(PLATFORM_EXT_RE);
-    if (match) {
-      const stem = `${match[1]}${match[3]}`;
-      const platform = match[2].toLowerCase();
-      if (!groups.has(stem)) {
-        groups.set(stem, { stem, platforms: new Set(), files: [] });
-      }
-      const entry = groups.get(stem);
-      entry.platforms.add(platform);
-      entry.files.push(file);
-    }
-  }
-
-  const pairChecks = [
-    ['ios', 'android'],
-    ['android', 'ios'],
-    ['native', 'web'],
-    ['native', 'desktop'],
-    ['web', 'native'],
-    ['web', 'desktop'],
-    ['desktop', 'web'],
-    ['desktop', 'native'],
-  ];
-
-  const matrix = [];
-  for (const entry of groups.values()) {
-    const platforms = [...entry.platforms].toSorted();
-    const missingSiblings = [];
-    for (const [present, expected] of pairChecks) {
-      if (entry.platforms.has(present) && !entry.platforms.has(expected)) {
-        const match = entry.files[0].match(PLATFORM_EXT_RE);
-        if (match) {
-          const sibling = `${match[1]}.${expected}${match[3]}`;
-          // Only report a missing sibling when a real checkout confirms it exists.
-          if (repoRoot && fs.existsSync(path.join(repoRoot, sibling))) {
-            missingSiblings.push(sibling);
-          }
-        }
-      }
-    }
-    matrix.push({
-      stem: entry.stem,
-      platforms,
-      files: entry.files,
-      missingSiblings: uniq(missingSiblings),
-      asymmetric: missingSiblings.length > 0,
-    });
-  }
-  return matrix;
-}
-
-function checkRestrictedImports(filePath, lineText) {
-  // Repository lint rules explicitly allow `import type` from `@onekeyfe/hd-core`.
-  if (
-    !/^\s*import\s+type\b/.test(lineText) &&
-    /^\s*import\b.*['"]@onekeyfe\/hd-core['"]|require\(\s*['"]@onekeyfe\/hd-core['"]\s*\)/.test(
-      lineText,
-    )
-  ) {
-    return 'Direct import of @onekeyfe/hd-core (must use CoreSDKLoader())';
-  }
-  if (
-    /\blocalDbInstance\b/.test(lineText) &&
-    !filePath.includes('dbs/local/')
-  ) {
-    return 'Direct reference to localDbInstance (must use localDb)';
-  }
-  if (
-    filePath.startsWith('packages/kit-bg/') &&
-    /['"]@onekeyhq\/(?:kit|components)(?:\/|['"])/.test(lineText)
-  ) {
-    return 'Import hierarchy violation: kit-bg must not import kit or components';
-  }
-  if (
-    filePath.startsWith('packages/shared/') &&
-    /['"]@onekeyhq\/(?:components|core|kit-bg|kit)(?:\/|['"])/.test(lineText)
-  ) {
-    return 'Import hierarchy violation: shared must not import other @onekeyhq packages';
-  }
-  if (
-    filePath.startsWith('packages/components/') &&
-    /['"]@onekeyhq\/(?:core|kit-bg|kit)(?:\/|['"])/.test(lineText)
-  ) {
-    return 'Import hierarchy violation: components may only import shared';
-  }
-  return null;
-}
-
-function extractArchFacts(prContext, { repoRoot = null } = {}) {
-  const diffFiles = parsePrDiff(prContext.diffText || '');
-  const contextFiles = Array.isArray(prContext.files)
-    ? prContext.files.map((item) =>
-        normalizePath(typeof item === 'string' ? item : item?.path || ''),
-      )
-    : [];
-  const changedFiles = uniq([
-    ...diffFiles.map((file) => file.path),
-    ...contextFiles,
-  ]);
-  const addedFiles = diffFiles
-    .filter((file) => file.isNewFile)
-    .map((file) => file.path);
-  const deletedFiles = diffFiles
-    .filter((file) => file.isDeletedFile)
-    .map((file) => file.path);
-
-  let additions = 0;
-  let deletions = 0;
-  let prodAdditions = 0;
-  let testAdditions = 0;
-
-  const rawConsoleHits = [];
-  const sensitiveLogHits = [];
-  const restrictedImportHits = [];
-  const silentCatchHits = [];
-  const asyncErrorFiles = [];
-  const uiThrowFiles = [];
-  const deadStubFiles = [];
-  const expoOrThirdPartyWrapperFiles = [];
-  const mmkvFiles = [];
-  const globalAtomFiles = [];
-  const singletonMutableStateFiles = [];
-  const pollingOrFocusFiles = [];
-  const securityBoundaryFiles = [];
-
-  for (const file of diffFiles) {
-    const filePath = file.path;
-    const isTest = TEST_FILE_RE.test(filePath);
-    const isScript =
-      filePath.startsWith('development/') || filePath.startsWith('.github/');
-    additions += file.added;
-    deletions += file.deleted;
-    if (isTest) {
-      testAdditions += file.added;
-    } else {
-      prodAdditions += file.added;
-    }
-
-    if (
-      !isTest &&
-      file.deleted >= 15 &&
-      file.added > 0 &&
-      file.added <= 4 &&
-      file.addedLines.every((entry) =>
-        /^\s*(?:return\s*(?:null|undefined|false)?;|export\s+(?:function|const)|\}|\s*)$/.test(
-          entry.text,
-        ),
-      )
-    ) {
-      deadStubFiles.push(filePath);
-    }
-
-    for (const { line, text } of file.addedLines) {
-      if (
-        !isTest &&
-        !file.commentOnlyLines.has(`RIGHT:${line}`) &&
-        !COMMENT_LINE_RE.test(text.trimStart())
-      ) {
-        const restricted = checkRestrictedImports(filePath, text);
-        if (restricted) {
-          restrictedImportHits.push({
-            file: filePath,
-            line,
-            reason: restricted,
-          });
-        }
-        if (!isScript && RAW_CONSOLE_RE.test(text)) {
-          rawConsoleHits.push({
-            file: filePath,
-            line,
-            snippet: text.trim().slice(0, 120),
-          });
-        }
-        if (SENSITIVE_LOG_RE.test(text)) {
-          sensitiveLogHits.push({
-            file: filePath,
-            line,
-            snippet: text.trim().slice(0, 120),
-          });
-        }
-        if (SILENT_CATCH_RE.test(text)) {
-          silentCatchHits.push({ file: filePath, line });
-        }
-        if (ASYNC_ERROR_RE.test(text)) {
-          asyncErrorFiles.push(filePath);
-        }
-        if (
-          UI_THROW_RE.test(text) &&
-          (SHARED_COMPONENT_RE.test(filePath) ||
-            /(?:validation|validator|schema|parser)/i.test(filePath))
-        ) {
-          uiThrowFiles.push(filePath);
-        }
-        if (EXPO_WRAPPER_RE.test(text)) {
-          expoOrThirdPartyWrapperFiles.push(filePath);
-        }
-        if (MMKV_DIFF_RE.test(text)) {
-          mmkvFiles.push(filePath);
-        }
-        if (GLOBAL_ATOM_RE.test(text)) {
-          globalAtomFiles.push(filePath);
-        }
-        if (
-          /(?:Service|Manager)[A-Za-z0-9]*\.[cm]?[jt]sx?$/.test(filePath) &&
-          SINGLETON_MUTABLE_RE.test(text)
-        ) {
-          singletonMutableStateFiles.push(filePath);
-        }
-        if (POLLING_FOCUS_RE.test(text)) {
-          pollingOrFocusFiles.push(filePath);
-        }
-        if (SECURITY_DIFF_RE.test(text)) {
-          securityBoundaryFiles.push(filePath);
-        }
-      }
-    }
-  }
-
-  const packages = uniq(changedFiles.map(detectPackageBucket));
-  const boundaries = {
-    sharedComponents: changedFiles.filter((file) =>
-      SHARED_COMPONENT_RE.test(file),
-    ),
-    buildConfig: changedFiles.filter((file) => BUILD_CONFIG_RE.test(file)),
-    storage: changedFiles.filter((file) => STORAGE_FILE_RE.test(file)),
-    coreCrypto: changedFiles.filter((file) => CORE_CRYPTO_RE.test(file)),
-  };
-
-  const platformMatrix = buildPlatformMatrix(changedFiles, repoRoot);
-
-  const facts = {
-    prNumber: prContext.number ?? prContext.prNumber ?? null,
-    headSha: prContext.headRefOid ?? prContext.headSha ?? null,
-    baseSha: prContext.baseRefOid ?? prContext.baseSha ?? null,
-    title: String(prContext.title || ''),
-    body: String(prContext.body || '').slice(0, 2000),
-    changedFiles,
-    addedFiles,
-    deletedFiles,
-    additions,
-    deletions,
-    prodAdditions,
-    testAdditions,
-    packages,
-    boundaries,
-    platformMatrix,
-    diffFiles,
-    signals: {
-      rawConsoleHits,
-      rawConsoleFiles: uniq(rawConsoleHits.map((hit) => hit.file)),
-      sensitiveLogHits,
-      sensitiveLogFiles: uniq(sensitiveLogHits.map((hit) => hit.file)),
-      restrictedImportHits,
-      restrictedImportFiles: uniq(restrictedImportHits.map((hit) => hit.file)),
-      silentCatchHits,
-      silentCatchFiles: uniq(silentCatchHits.map((hit) => hit.file)),
-      asyncErrorFiles: uniq(asyncErrorFiles),
-      uiThrowFiles: uniq(uiThrowFiles),
-      deadStubFiles: uniq(deadStubFiles),
-      expoOrThirdPartyWrapperFiles: uniq(expoOrThirdPartyWrapperFiles),
-      mmkvFiles: uniq(mmkvFiles),
-      globalAtomFiles: uniq(globalAtomFiles),
-      singletonMutableStateFiles: uniq(singletonMutableStateFiles),
-      pollingOrFocusFiles: uniq(pollingOrFocusFiles),
-      securityBoundaryFiles: uniq(securityBoundaryFiles),
-    },
-  };
-
-  return facts;
-}
-
 function shouldRunLlm(facts, triggeredRules) {
   const highRiskBoundaryTouched =
     facts.boundaries.sharedComponents.length > 0 ||
@@ -1146,349 +838,6 @@ function shouldRunLlm(facts, triggeredRules) {
     hasStaticFail ||
     triggeredRules.length >= 4
   );
-}
-
-// ---------------------------------------------------------------------------
-// Read-only committed-tree repository tools for Layer B (fail-closed)
-// ---------------------------------------------------------------------------
-
-function loadCommittedTreeIndex(root, commitRef) {
-  try {
-    const raw = execFileSync(
-      'git',
-      ['ls-tree', '-r', '-z', '--name-only', commitRef],
-      {
-        cwd: root,
-        encoding: 'utf8',
-        maxBuffer: 50 * 1024 * 1024,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      },
-    );
-    const files = new Set();
-    const dirEntries = new Map();
-    const addDirEntry = (dir, name) => {
-      if (!dirEntries.has(dir)) dirEntries.set(dir, new Set());
-      dirEntries.get(dir).add(name);
-    };
-    for (const rel of raw.split('\0')) {
-      if (rel && validRelativePath(rel)) {
-        files.add(rel);
-        const parts = rel.split('/');
-        for (let i = 0; i < parts.length; i += 1) {
-          const parent = i === 0 ? '.' : parts.slice(0, i).join('/');
-          const entryName = i < parts.length - 1 ? `${parts[i]}/` : parts[i];
-          addDirEntry(parent, entryName);
-        }
-      }
-    }
-    return { commitRef, files, dirEntries };
-  } catch {
-    return null;
-  }
-}
-
-function createRepoTools(
-  repoRoot,
-  { commitRef = 'HEAD', diffFiles = [] } = {},
-) {
-  let root;
-  try {
-    root = fs.realpathSync(repoRoot);
-  } catch {
-    return null;
-  }
-  // Serve reads/searches/listings strictly from the committed PR tree so
-  // untracked local credentials (e.g. config.local.json) can never be exposed
-  // to the model. Fail closed (disable tools) if Git tree indexing fails.
-  const committedTree = loadCommittedTreeIndex(root, commitRef);
-  if (!committedTree) return null;
-  const diffsByPath = new Map(
-    diffFiles.map((file) => [file.path, file.hunkLines]),
-  );
-  const inspectedFiles = new Map();
-  const inspectedSearches = new Map();
-  const inspectedDirs = new Map();
-
-  function normalizeRepoRelative(relative) {
-    if (!validRelativePath(relative)) throw new Error('Path denied');
-    const norm = path.posix.normalize(relative);
-    if (norm === '..' || norm.startsWith('../') || norm.startsWith('/')) {
-      throw new Error('Path denied');
-    }
-    return norm;
-  }
-
-  function readCommittedBuffer(relative) {
-    const rel = normalizeRepoRelative(relative);
-    if (!committedTree.files.has(rel)) throw new Error('Path denied');
-    const buf = execFileSync(
-      'git',
-      ['show', `${committedTree.commitRef}:${rel}`],
-      {
-        cwd: root,
-        maxBuffer: MAX_FILE_BYTES + 64,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      },
-    );
-    if (buf.length > MAX_FILE_BYTES || buf.includes(0)) {
-      throw new Error('File unavailable');
-    }
-    return { rel, buf };
-  }
-
-  function readCommittedLines(relative) {
-    const { rel, buf } = readCommittedBuffer(relative);
-    if (!diffsByPath.has(rel) && inspectedFiles.size < 40) {
-      inspectedFiles.set(rel, sha256(buf));
-    }
-    const lines = buf.toString('utf8').split(/\r?\n/);
-    if (lines.at(-1) === '') lines.pop();
-    return lines;
-  }
-
-  function normalizeSearchGlob(glob) {
-    if (!glob) return null;
-    const normalized = path.posix.normalize(glob);
-    return normalized === '.' ? null : normalized;
-  }
-
-  function matchesSearchGlob(rel, glob) {
-    if (!glob) return true;
-    return glob.includes('/')
-      ? path.matchesGlob(rel, glob)
-      : path.matchesGlob(path.posix.basename(rel), glob);
-  }
-
-  function gitPathFilterForGlob(glob) {
-    if (!glob) return null;
-    // Git :(glob) does not expand {a,b} brace patterns; narrow git grep to the
-    // literal directory prefix (if any) and let matchesSearchGlob filter hits.
-    if (/[{}]/.test(glob)) {
-      const metaIndex = glob.search(/[*?[{]/);
-      const literalPrefix = metaIndex === -1 ? glob : glob.slice(0, metaIndex);
-      const slashIndex = literalPrefix.lastIndexOf('/');
-      const dirPrefix =
-        slashIndex > 0 ? literalPrefix.slice(0, slashIndex) : '';
-      return dirPrefix ? `:(literal)${dirPrefix}` : null;
-    }
-    const gitGlob = glob.includes('/') ? glob : `**/${glob}`;
-    return `:(glob)${gitGlob}`;
-  }
-
-  function searchCommittedTree(query, rawGlob, signal) {
-    const glob = normalizeSearchGlob(rawGlob);
-    const args = [
-      'grep',
-      '-n',
-      '-F',
-      '-I',
-      '--null',
-      '--',
-      query,
-      committedTree.commitRef,
-    ];
-    const pathFilter = gitPathFilterForGlob(glob);
-    if (pathFilter) {
-      args.push('--', pathFilter);
-    }
-    return new Promise((resolve, reject) => {
-      const child = spawn('git', args, {
-        cwd: root,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      });
-      const prefix = `${committedTree.commitRef}:`;
-      const lines = [];
-      let buffer = '';
-      let settled = false;
-      let stoppedEarly = false;
-
-      const finish = (value) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', onAbort);
-        resolve(value);
-      };
-      const fail = (err) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', onAbort);
-        reject(err);
-      };
-      const onAbort = () => {
-        child.kill('SIGTERM');
-        fail(signal.reason || new Error('Aborted'));
-      };
-      if (signal.aborted) {
-        onAbort();
-        return;
-      }
-      signal.addEventListener('abort', onAbort, { once: true });
-
-      const consumeLine = (rawLine) => {
-        if (!rawLine || lines.length >= 30) return;
-        const firstNul = rawLine.indexOf('\0');
-        if (firstNul <= 0) return;
-        let rel = rawLine.slice(0, firstNul);
-        if (rel.startsWith(prefix)) rel = rel.slice(prefix.length);
-        if (!committedTree.files.has(rel) || !matchesSearchGlob(rel, glob)) {
-          return;
-        }
-        const secondNul = rawLine.indexOf('\0', firstNul + 1);
-        const formatted =
-          secondNul > firstNul
-            ? `${rel}:${rawLine.slice(firstNul + 1, secondNul)}: ${rawLine.slice(secondNul + 1)}`
-            : `${rel}:${rawLine.slice(firstNul + 1)}`;
-        lines.push(formatted);
-        if (lines.length >= 30) {
-          stoppedEarly = true;
-          child.kill('SIGTERM');
-        }
-      };
-
-      child.stdout.setEncoding('utf8');
-      child.stdout.on('data', (chunk) => {
-        if (stoppedEarly) return;
-        buffer += chunk;
-        let nl = buffer.indexOf('\n');
-        while (nl !== -1) {
-          consumeLine(buffer.slice(0, nl).replace(/\r$/, ''));
-          buffer = buffer.slice(nl + 1);
-          if (stoppedEarly) break;
-          nl = buffer.indexOf('\n');
-        }
-      });
-      child.on('error', () => finish('No matches'));
-      child.on('close', () => {
-        if (!stoppedEarly && buffer) {
-          consumeLine(buffer.replace(/\r$/, ''));
-        }
-        finish(
-          lines.length > 0
-            ? truncateBytes(lines.join('\n'), MAX_TOOL_BYTES)
-            : 'No matches',
-        );
-      });
-    });
-  }
-
-  return {
-    async call(name, args, signal) {
-      try {
-        signal.throwIfAborted();
-        if (name === 'read_file_lines' || name === 'read_pr_diff') {
-          const { startLine, endLine } = args;
-          if (
-            !Number.isSafeInteger(startLine) ||
-            !Number.isSafeInteger(endLine) ||
-            startLine < 1 ||
-            endLine < startLine
-          ) {
-            return 'Invalid line range';
-          }
-          const lines =
-            name === 'read_pr_diff'
-              ? diffsByPath.get(normalizeRepoRelative(args.path))
-              : readCommittedLines(args.path);
-          if (!lines) return 'File diff unavailable';
-          const end = Math.min(endLine, lines.length, startLine + 159);
-          return truncateBytes(
-            lines
-              .slice(startLine - 1, end)
-              .map((line, index) => `${startLine + index}: ${line}`)
-              .join('\n'),
-            MAX_TOOL_BYTES,
-          );
-        }
-        if (name === 'search_code') {
-          const { query, glob } = args;
-          if (
-            typeof query !== 'string' ||
-            !query.trim() ||
-            query.length > 200 ||
-            query.includes('\0') ||
-            /[\r\n]/.test(query) ||
-            (glob !== null && (!validRelativePath(glob) || glob.length > 200))
-          ) {
-            return 'Invalid query or glob';
-          }
-          const result = await searchCommittedTree(query, glob, signal);
-          const searchKey = JSON.stringify([query, glob]);
-          if (inspectedSearches.size < 20) {
-            inspectedSearches.set(searchKey, {
-              kind: 'search',
-              query,
-              glob,
-              resultHash: sha256(result),
-            });
-          }
-          return result;
-        }
-        if (name === 'list_dir') {
-          const dirKey =
-            normalizeRepoRelative(args.path).replace(/\/+$/, '') || '.';
-          const entries = committedTree.dirEntries.get(dirKey);
-          if (!entries) return 'Path denied or unavailable';
-          const listing = truncateBytes(
-            [...entries].toSorted().join('\n'),
-            MAX_TOOL_BYTES,
-          );
-          if (inspectedDirs.size < 20) {
-            inspectedDirs.set(dirKey, sha256(listing));
-          }
-          return listing;
-        }
-      } catch {
-        return 'Path denied or unavailable';
-      }
-      return 'Unknown tool';
-    },
-    getInspectedContext() {
-      const entries = [];
-      for (const [filePath, digest] of inspectedFiles.entries()) {
-        entries.push({ kind: 'file', path: filePath, sha256: digest });
-      }
-      for (const entry of inspectedSearches.values()) {
-        entries.push(entry);
-      }
-      for (const [dirPath, digest] of inspectedDirs.entries()) {
-        entries.push({ kind: 'dir', path: dirPath, resultHash: digest });
-      }
-      return entries;
-    },
-    async verifyInspectedContext(entries, signal) {
-      if (!Array.isArray(entries) || entries.length === 0) return true;
-      for (const entry of entries) {
-        try {
-          if (entry.kind === 'file') {
-            const { buf } = readCommittedBuffer(entry.path);
-            if (sha256(buf) !== entry.sha256) return false;
-          } else if (entry.kind === 'search') {
-            const result = await searchCommittedTree(
-              entry.query,
-              entry.glob ?? null,
-              signal,
-            );
-            if (sha256(result) !== entry.resultHash) return false;
-          } else if (entry.kind === 'dir') {
-            const dirKey =
-              normalizeRepoRelative(entry.path).replace(/\/+$/, '') || '.';
-            const dirSet = committedTree.dirEntries.get(dirKey);
-            if (!dirSet) return false;
-            const listing = truncateBytes(
-              [...dirSet].toSorted().join('\n'),
-              MAX_TOOL_BYTES,
-            );
-            if (sha256(listing) !== entry.resultHash) return false;
-          } else {
-            return false;
-          }
-        } catch {
-          return false;
-        }
-      }
-      return true;
-    },
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1761,8 +1110,10 @@ function buildLayerAFallbackBrief(
       rule.id === 'XPLAT-01' &&
       facts.platformMatrix.some((group) => group.asymmetric)
     ) {
-      const asym = facts.platformMatrix.find((group) => group.asymmetric);
-      finding = `平台文件改动不对称：改了 ${asym.files.join(', ')}，未同步 ${asym.missingSiblings.join(', ')}`;
+      const asymmetricGroup = facts.platformMatrix.find(
+        (group) => group.asymmetric,
+      );
+      finding = `平台文件改动不对称：改了 ${asymmetricGroup.files.join(', ')}，未同步 ${asymmetricGroup.missingSiblings.join(', ')}`;
     }
 
     return {
@@ -1814,11 +1165,15 @@ function buildLayerAFallbackBrief(
     usedModel: null,
     fallbackAttempted,
     priorContext,
+    scanCoverage: facts.scanCoverage,
   });
   const ledger = buildFindingLedger(items, {
+    headSha: facts.headSha,
     cache,
     priorContext,
     skippedRuleIds,
+    scanCoverage: facts.scanCoverage,
+    scanAffectedPaths: facts.scanAffectedPaths,
   });
   const brief = {
     schema: SCHEMA_VERSION,
@@ -1828,7 +1183,7 @@ function buildLayerAFallbackBrief(
     inputDigest: computeInputDigest(facts, triggeredRules),
     semanticDigest,
     prStage,
-    runCount: (cache?.runCount || 0) + 1,
+    runCount: priorReviewCount(cache, facts.headSha) + 1,
     mode: 'layer_a_only',
     model: null,
     fallbackReason: reason,
@@ -1836,6 +1191,7 @@ function buildLayerAFallbackBrief(
     inspectedContext: [],
     summary: {
       oneLineIntent: facts.title || 'Untitled PR',
+      scanCoverageStatus: health.scanCoverage.status,
       rootCauseAssessment: 'unclear',
       rootCauseRationale:
         '仅运行了 Layer A 确定性静态体检，根因深度判断需启用 Layer B 或由 Finder AI 核查。',
@@ -2038,10 +1394,21 @@ async function runSingleModelPass({
         for (const item of parsed.items) {
           if (ruleMap.has(item.ruleId) && !byRuleId.has(item.ruleId)) {
             const rule = ruleMap.get(item.ruleId);
-            byRuleId.set(
-              item.ruleId,
-              normalizeModelItem(item, rule, filesByPath),
-            );
+            const normalized = normalizeModelItem(item, rule, filesByPath);
+            if (item.ruleId === 'OBS-02') {
+              normalized.files = normalized.files.filter(
+                isRawConsoleRestrictedFile,
+              );
+              if (
+                normalized.files.length &&
+                (!normalized.diffAnchor ||
+                  isRawConsoleRestrictedFile(normalized.diffAnchor.path))
+              ) {
+                byRuleId.set(item.ruleId, normalized);
+              }
+            } else {
+              byRuleId.set(item.ruleId, normalized);
+            }
           }
         }
         const staticItems = buildLayerAFallbackBrief(
@@ -2130,10 +1497,10 @@ async function analyzeArchWithModel(
     fetchImpl = fetch,
   } = {},
 ) {
-  const prStage = detectPrStage(priorContext, cache);
+  const prStage = detectPrStage(priorContext, cache, facts.headSha);
   const skippedRuleIds = new Set();
   const effectiveRules = triggeredRules.filter((rule) => {
-    if (prStage === 'converging' && rule.id === 'SCOPE-05') {
+    if (prStage === 'converging' && PR_WIDE_RULES.has(rule.id)) {
       skippedRuleIds.add(rule.id);
       return false;
     }
@@ -2149,6 +1516,8 @@ async function analyzeArchWithModel(
   const cacheReusable =
     cache?.schema === SCHEMA_VERSION &&
     !cache.compactedMinimal &&
+    cache.health?.scanCoverage?.status === 'complete' &&
+    facts.scanCoverage?.status !== 'incomplete' &&
     (cache.mode === 'full_llm' || cache.mode === 'partial_llm' || layerAOnly);
   const exactCacheHit =
     cacheReusable &&
@@ -2187,6 +1556,7 @@ async function analyzeArchWithModel(
         : item.diffAnchor || null,
     }));
     const ledger = buildFindingLedger(relocatedItems, {
+      headSha: facts.headSha,
       cache,
       priorContext,
       skippedRuleIds,
@@ -2196,6 +1566,7 @@ async function analyzeArchWithModel(
       usedModel: cache.health?.usedModel || cache.model,
       fallbackAttempted: cache.health?.fallbackAttempted || false,
       priorContext,
+      scanCoverage: facts.scanCoverage,
     });
     const reused = {
       ...cache,
@@ -2204,6 +1575,7 @@ async function analyzeArchWithModel(
       inputDigest,
       semanticDigest,
       prStage,
+      runCount: priorReviewCount(cache, facts.headSha) + 1,
       items: relocatedItems,
       ledger,
       health,
@@ -2266,6 +1638,7 @@ async function analyzeArchWithModel(
       packages: facts.packages,
       boundaries: facts.boundaries,
       platformMatrix: facts.platformMatrix,
+      scanCoverage: facts.scanCoverage,
       staticSignals: {
         rawConsoleHits: facts.signals.rawConsoleHits.slice(0, 10),
         sensitiveLogHits: facts.signals.sensitiveLogHits.slice(0, 10),
@@ -2345,15 +1718,19 @@ async function analyzeArchWithModel(
   }
 
   const ledger = buildFindingLedger(finalResult.items, {
+    headSha: facts.headSha,
     cache,
     priorContext,
     skippedRuleIds,
+    scanCoverage: facts.scanCoverage,
+    scanAffectedPaths: facts.scanAffectedPaths,
   });
   const health = buildHealth(finalResult.mode, finalResult.fallbackReason, {
     primaryModel: model,
     usedModel: finalResult.model,
     fallbackAttempted,
     priorContext,
+    scanCoverage: facts.scanCoverage,
   });
   const brief = {
     schema: SCHEMA_VERSION,
@@ -2363,13 +1740,16 @@ async function analyzeArchWithModel(
     inputDigest,
     semanticDigest,
     prStage,
-    runCount: (cache?.runCount || 0) + 1,
+    runCount: priorReviewCount(cache, facts.headSha) + 1,
     mode: finalResult.mode,
     model: finalResult.model,
     fallbackReason: finalResult.fallbackReason,
     health,
     inspectedContext: tools ? tools.getInspectedContext() : [],
-    summary: finalResult.summary,
+    summary: {
+      ...finalResult.summary,
+      scanCoverageStatus: health.scanCoverage.status,
+    },
     stats: {
       changedFiles: facts.changedFiles.length,
       additions: facts.additions,
@@ -2397,7 +1777,7 @@ function compactBriefForEmbedding(
     dropGateSignals = false,
     minimalLedger = false,
     dropOptionalText = false,
-    maxLedger = 24,
+    maxLedger = ARCH_BRIEF_RULES.length,
   } = {},
 ) {
   const clip = (val, limit = maxTextLen) =>
@@ -2422,6 +1802,15 @@ function compactBriefForEmbedding(
       owner: item.owner,
       files: (item.files || []).slice(0, maxFiles),
       diffAnchor: item.diffAnchor || null,
+      // Preserve the original verification target when the cache clips long text.
+      ...(item.status === 'NEEDS_VERIFY'
+        ? {
+            stickyFingerprint: stickyFingerprint(item),
+            ...(item.diffAnchor && getRuleInlinePolicy(item.ruleId) === 'inline'
+              ? { inlineBodyHash: item.inlineBodyHash || inlineBodyHash(item) }
+              : {}),
+          }
+        : {}),
       changeEvidence: dropOptionalText
         ? null
         : clip(item.changeEvidence, Math.min(maxTextLen, 140)),
@@ -2564,6 +1953,7 @@ function encodeBriefPayload(brief) {
     inspectedContext: (brief.inspectedContext || []).slice(0, 20),
     summary: {
       oneLineIntent: String(brief.summary?.oneLineIntent || '').slice(0, 80),
+      scanCoverageStatus: brief.summary?.scanCoverageStatus,
       rootCauseAssessment: brief.summary?.rootCauseAssessment || 'unclear',
       rootCauseRationale: '',
       overallRisk: brief.summary?.overallRisk || 'MEDIUM',
@@ -2635,11 +2025,7 @@ function verifyDiffAnchor(item, filesByPath) {
     .find((entry) => entry.startsWith(prefix))
     ?.slice(prefix.length)
     .trim();
-  if (
-    !changedLine ||
-    file.commentOnlyLines.has(`${side}:${line}`) ||
-    COMMENT_LINE_RE.test(changedLine)
-  ) {
+  if (!changedLine || !allowsDiffLine(file, side, line, changedLine)) {
     return null;
   }
   const lineDigest = sha256(changedLine);
@@ -2650,6 +2036,49 @@ function verifyDiffAnchor(item, filesByPath) {
   return matched ? { path: filePath, line, side, lineDigest } : null;
 }
 
+function inlineCommentBody(item, findingKey) {
+  const { ruleId, status } = item;
+  const [label, action] =
+    {
+      FAIL: ['修复', item.directive],
+      NEEDS_VERIFY: ['待核查', item.questionForFinder],
+    }[status] || [];
+  const finding = escapeCell(item.finding);
+  const nextStep = escapeCell(action);
+  if (!finding || !nextStep) return null;
+
+  const evidence = escapeCell(item.changeEvidence);
+  if (status === 'FAIL' && !evidence) return null;
+  const needsVerification = status === 'NEEDS_VERIFY' || !evidence;
+  const verifyHint = escapeCell(item.verifyHint);
+  const body = [
+    `${INLINE_MARKER_PREFIX}${ruleId}:${status} -->`,
+    `<!-- onekey-pr-arch-brief-key:${findingKey} -->`,
+    ...(needsVerification
+      ? ['<!-- onekey-pr-arch-brief-evidence:pending -->']
+      : []),
+    `**[${escapeCell(ruleId)}] ${escapeCell(item.severity)} · ${escapeCell(item.title)}** (${escapeCell(item.owner)})`,
+    '',
+    finding,
+  ];
+  if (evidence) {
+    body.push('', `**改动依据** ${evidence}`);
+  }
+  if (needsVerification) {
+    body.push(
+      '',
+      '**证据状态** 证据可能不足以确认该问题，请先核查。',
+      '',
+      '请在本线程完整举证。对照基线与当前提交，给出文件和行号、触发条件、受影响的调用链或平台，以及复现结果、测试或源码证据。最后注明结论是「证实」「排除」还是「仍待验证」，并说明原因。',
+    );
+  }
+  body.push('', `**${label}** ${nextStep}`);
+  if (verifyHint && verifyHint !== nextStep) {
+    body.push('', `**验证** ${verifyHint}`);
+  }
+  return body.join('\n');
+}
+
 function buildInlineReviewComments(brief, diffFiles) {
   const filesByPath = new Map(diffFiles.map((file) => [file.path, file]));
   const ledgerByKey = new Map(
@@ -2657,59 +2086,26 @@ function buildInlineReviewComments(brief, diffFiles) {
   );
   return (brief.items || []).flatMap((item) => {
     const { ruleId, status } = item;
-    // Keep NEEDS_DECISION strictly in the sticky Architect table + gateSignals
-    // instead of posting inline threads that cause bot-vs-fixer reply loops.
+    // Keep NEEDS_DECISION and sticky-only/unverified fail-only rules strictly in
+    // the sticky Architect table + gateSignals instead of posting noisy inline threads.
     if (status === 'PASS' || status === 'NEEDS_DECISION') return [];
+    const inlinePolicy = getRuleInlinePolicy(ruleId);
+    if (inlinePolicy === 'sticky_only') return [];
+    if (inlinePolicy === 'fail_only' && status !== 'FAIL') return [];
     const anchor = verifyDiffAnchor(item, filesByPath);
     if (!anchor) return [];
     const findingKey = buildFindingKey(ruleId, { ...item, diffAnchor: anchor });
     const ledgerState = ledgerByKey.get(findingKey)?.state;
     if (ledgerState === 'WAIVED' || ledgerState === 'ACKNOWLEDGED') return [];
 
-    const [label, action] =
-      {
-        FAIL: ['修复', item.directive],
-        NEEDS_VERIFY: ['待核查', item.questionForFinder],
-      }[status] || [];
-    const finding = escapeCell(item.finding);
-    const nextStep = escapeCell(action);
-    if (!finding || !nextStep) return [];
-
-    const evidence = escapeCell(item.changeEvidence);
-    if (status === 'FAIL' && !evidence) return [];
-    const needsVerification = status === 'NEEDS_VERIFY' || !evidence;
-    const verifyHint = escapeCell(item.verifyHint);
-    const body = [
-      `${INLINE_MARKER_PREFIX}${ruleId}:${status} -->`,
-      `<!-- onekey-pr-arch-brief-key:${findingKey} -->`,
-      ...(needsVerification
-        ? ['<!-- onekey-pr-arch-brief-evidence:pending -->']
-        : []),
-      `**[${escapeCell(ruleId)}] ${escapeCell(item.severity)} · ${escapeCell(item.title)}** (${escapeCell(item.owner)})`,
-      '',
-      finding,
-    ];
-    if (evidence) {
-      body.push('', `**改动依据** ${evidence}`);
-    }
-    if (needsVerification) {
-      body.push(
-        '',
-        '**证据状态** 证据可能不足以确认该问题，请先核查。',
-        '',
-        '请在本线程完整举证。对照基线与当前提交，给出文件和行号、触发条件、受影响的调用链或平台，以及复现结果、测试或源码证据。最后注明结论是「证实」「排除」还是「仍待验证」，并说明原因。',
-      );
-    }
-    body.push('', `**${label}** ${nextStep}`);
-    if (verifyHint && verifyHint !== nextStep) {
-      body.push('', `**验证** ${verifyHint}`);
-    }
+    const body = inlineCommentBody(item, findingKey);
+    if (!body) return [];
     return [
       {
         path: anchor.path,
         line: anchor.line,
         side: anchor.side,
-        body: body.join('\n'),
+        body,
       },
     ];
   });
@@ -2736,6 +2132,15 @@ function renderFiles(files) {
     .map((file) => `\`${escapeInlineCode(file)}\``);
   if (files.length > 3) shown.push(`+${files.length - 3}`);
   return shown.join('<br>');
+}
+
+function formatScanReasons(coverage) {
+  return coverage.reasons
+    .map(
+      ({ reason, count, truncated }) =>
+        `${reason}=${count}${truncated ? '+' : ''}`,
+    )
+    .join(', ');
 }
 
 function renderArchBriefComment(brief) {
@@ -2767,7 +2172,7 @@ function renderArchBriefComment(brief) {
   );
   const isItemSettled = (item) => {
     const state = ledgerByKey.get(buildFindingKey(item.ruleId, item))?.state;
-    return state === 'WAIVED';
+    return state === 'WAIVED' || state === 'ACKNOWLEDGED';
   };
   const fixerItems = brief.items.filter(
     (item) => item.status === 'FAIL' && !isItemSettled(item),
@@ -2789,7 +2194,7 @@ function renderArchBriefComment(brief) {
   lines.push(
     `- **一句话意图**: ${escapeCell(brief.summary.oneLineIntent)}`,
     `- **根因判定**: \`${brief.summary.rootCauseAssessment}\` · **整体风险**: **${brief.summary.overallRisk}** · **Head**: ${headShort} · **模式**: ${modeLabel}`,
-    `- **改动画像**: **${brief.stats.changedFiles}** 文件（\`+${brief.stats.additions}/-${brief.stats.deletions}\`）· 包范围：${brief.stats.packages.map((pkg) => `\`${pkg}\``).join(' ')} · 命中规则 **${brief.stats.triggeredRuleCount} / 24** 条`,
+    `- **改动画像**: **${brief.stats.changedFiles}** 文件（\`+${brief.stats.additions}/-${brief.stats.deletions}\`）· 包范围：${brief.stats.packages.map((pkg) => `\`${pkg}\``).join(' ')} · 命中规则 **${brief.stats.triggeredRuleCount} / ${ARCH_BRIEF_RULES.length}** 条`,
     `- **分流汇总**: ❌ Fixer 必改 **${fixerItems.length}** · 🔍 Finder 深挖 **${finderItems.length}** · ⚖️ Architect 拍板 **${architectItems.length}** · ✅ 通过 **${passedItems.length}**`,
     '',
   );
@@ -2797,6 +2202,16 @@ function renderArchBriefComment(brief) {
   if (brief.summary.rootCauseRationale) {
     lines.push(
       `> **根因说明**：${escapeCell(brief.summary.rootCauseRationale)}`,
+      '',
+    );
+  }
+
+  const scanCoverage = brief.health?.scanCoverage;
+  if (scanCoverage?.status === 'complete') {
+    lines.push('- **静态扫描覆盖**：完整', '');
+  } else if (scanCoverage?.status === 'incomplete') {
+    lines.push(
+      `- **静态扫描覆盖**：不完整（\`${escapeInlineCode(formatScanReasons(scanCoverage))}\`）`,
       '',
     );
   }
@@ -2815,11 +2230,20 @@ function renderArchBriefComment(brief) {
 
   if (finderItems.length > 0) {
     lines.push('#### 🔍 Finder 定向侦察线索（`owner: finder`）', '');
+    if (brief.headSha) {
+      lines.push(
+        '仓库成员可单独发一条 PR 评论，按表中 Verify 格式写明结论和依据，再重跑当前提交的架构简报。',
+        '',
+      );
+    }
     lines.push('| Rule | 级别 | 涉及文件 | 风险点 | Finder 核查问题 |');
     lines.push('|---|---|---|---|---|');
     for (const item of finderItems) {
+      const command = brief.headSha
+        ? ` · \`Verify ${brief.headSha?.slice(0, 12)} ${escapeInlineCode(stickyVerificationKey(item))} <证实/排除/仍待验证> <依据>\``
+        : '';
       lines.push(
-        `| \`${item.ruleId}\` | **${item.severity}** | ${renderFiles(item.files)} | ${escapeCell(item.finding)} | ${escapeCell(item.questionForFinder || item.verifyHint)} |`,
+        `| \`${item.ruleId}\` | **${item.severity}** | ${renderFiles(item.files)} | ${escapeCell(item.finding)} | ${escapeCell(item.questionForFinder || item.verifyHint)}${command} |`,
       );
     }
     lines.push('');
@@ -2899,27 +2323,6 @@ function renderArchBriefComment(brief) {
 // GitHub PR context collector + CLI
 // ---------------------------------------------------------------------------
 
-function buildDiffFromPullFiles(pullFiles) {
-  const chunks = [];
-  for (const entry of pullFiles) {
-    const file = normalizePath(entry?.filename || '');
-    if (file) {
-      const oldPath =
-        entry.status === 'added'
-          ? '/dev/null'
-          : `a/${normalizePath(entry.previous_filename || file)}`;
-      const newPath = entry.status === 'removed' ? '/dev/null' : `b/${file}`;
-      chunks.push(`diff --git a/${file} b/${file}`);
-      chunks.push(`--- ${oldPath}`);
-      chunks.push(`+++ ${newPath}`);
-      if (typeof entry.patch === 'string' && entry.patch.trim()) {
-        chunks.push(entry.patch);
-      }
-    }
-  }
-  return chunks.join('\n');
-}
-
 function collectPrContext(repository, prNumber) {
   if (
     !/^[\w.-]+\/[\w.-]+$/.test(repository) ||
@@ -2936,24 +2339,12 @@ function collectPrContext(repository, prNumber) {
   const metadata = view(
     'number,title,body,baseRefOid,headRefOid,author,labels,files',
   );
-  let diffText = '';
-  let files = metadata.files;
-  try {
-    diffText = gh(['pr', 'diff', pr, '--repo', repository]);
-  } catch {
-    // GitHub rejects .diff with HTTP 406 on PRs >300 files; fall back to paginated /files API.
-    const pages = JSON.parse(
-      gh([
-        'api',
-        '--paginate',
-        '--slurp',
-        `repos/${repository}/pulls/${pr}/files?per_page=100`,
-      ]),
-    );
-    const pullFiles = pages.flat();
-    diffText = buildDiffFromPullFiles(pullFiles);
-    files = pullFiles.map((entry) => ({ path: entry.filename }));
-  }
+  const { files, diffText } = collectPullDiff(
+    gh,
+    repository,
+    pr,
+    metadata.files,
+  );
   const current = view('baseRefOid,headRefOid');
   if (
     current.headRefOid !== metadata.headRefOid ||
@@ -3124,6 +2515,11 @@ async function runCli(argv) {
   }
 
   const facts = extractArchFacts(prContext, { repoRoot });
+  if (facts.scanCoverage.status === 'incomplete') {
+    process.stderr.write(
+      `[pr-arch-brief] Static scan coverage incomplete: ${formatScanReasons(facts.scanCoverage)}\n`,
+    );
+  }
   const triggeredRules = selectTriggeredRules(facts);
   const brief = await analyzeArchWithModel(facts, triggeredRules, {
     repoRoot,
@@ -3183,6 +2579,7 @@ module.exports = {
   buildFindingKey,
   parseInlineRuleId,
   parseAuthorizedWaivers,
+  parseStickyVerifications,
   detectPrStage,
   buildHealth,
   buildFindingLedger,

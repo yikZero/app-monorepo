@@ -9,6 +9,7 @@
 // must format its zero total through the same currency-aware path as the
 // ready state.
 
+import { createContext, useContext } from 'react';
 import type { KeyboardEventHandler, ReactNode } from 'react';
 
 type IBoxProps = {
@@ -21,14 +22,18 @@ type IBoxProps = {
 let mockPortfolioView: IPerpsHomeView | undefined;
 const mockValueSettings = { hideValue: false };
 const mockMedia = { gtMd: false };
+const mockHideValue = createContext(false);
+const mockWide = createContext(false);
 const mockActiveAccount: { account?: { id: string } } = {};
 const mockGetDeriveType = jest.fn();
 const mockNavigate = jest.fn<void, unknown[]>();
 const mockPushModal = jest.fn();
+const mockSwitchTab = jest.fn<void, unknown[]>();
 const mockAccountChange = jest
   .fn<Promise<{ accountAddress: string } | undefined>, []>()
   .mockResolvedValue(undefined);
-let mockSplitMain = false;
+let mockIsTwoColumn = false;
+let mockIsTablet = false;
 const mockSettings = {
   currencyInfo: { id: 'cny', symbol: '¥' },
 };
@@ -93,8 +98,9 @@ jest.mock('@onekeyhq/components', () => {
         navigate: (...args: unknown[]) => mockNavigate(...args),
       },
     },
-    useIsSplitMainActive: () => mockSplitMain,
-    useMedia: () => mockMedia,
+    getIsInPageTwoColumn: () => mockIsTwoColumn,
+    isNativeTablet: () => mockIsTablet,
+    useMedia: () => ({ gtMd: useContext(mockWide) }),
     useScrollContentTabBarOffset: () => 0,
   };
 });
@@ -119,7 +125,7 @@ jest.mock('@onekeyhq/kit/src/components/Token', () => ({
 }));
 jest.mock('@onekeyhq/kit/src/hooks/useAppNavigation', () => ({
   __esModule: true,
-  default: () => ({ switchTab: jest.fn(), pushModal: mockPushModal }),
+  default: () => ({ switchTab: mockSwitchTab, pushModal: mockPushModal }),
 }));
 jest.mock('@onekeyhq/kit/src/states/jotai/contexts/accountSelector', () => ({
   useActiveAccount: () => ({
@@ -183,14 +189,18 @@ jest.mock('@onekeyhq/kit-bg/src/states/jotai/atoms', () => ({
   useCurrencyPersistAtom: () => [{ currencyMap: {} }],
   usePerpsCustomSettingsAtom: () => [{ hideSmallSpotHoldings: false }],
   useSettingsPersistAtom: () => [mockSettings],
-  useSettingsValuePersistAtom: () => [mockValueSettings],
+  useSettingsValuePersistAtom: () => [{ hideValue: useContext(mockHideValue) }],
 }));
 jest.mock('@onekeyhq/shared/src/logger/scopes/perp/perpPageSource', () => ({
   EPerpPageEnterSource: {},
   setPerpPageEnterSource: jest.fn(),
 }));
 jest.mock('../components/HomeScrollView', () => ({
-  HomeScrollView: ({ children }: IBoxProps) => <>{children}</>,
+  HomeScrollView: ({ children }: IBoxProps) => (
+    <mockHideValue.Provider value={mockValueSettings.hideValue}>
+      <mockWide.Provider value={mockMedia.gtMd}>{children}</mockWide.Provider>
+    </mockHideValue.Provider>
+  ),
 }));
 jest.mock('../components/PullToRefresh', () => ({
   PullToRefresh: () => null,
@@ -248,7 +258,8 @@ describe('PerpsContainer asset values and positions', () => {
     mockSettings.currencyInfo = { id: 'cny', symbol: '¥' };
     mockValueSettings.hideValue = false;
     mockMedia.gtMd = false;
-    mockSplitMain = false;
+    mockIsTwoColumn = false;
+    mockIsTablet = false;
     mockActiveAccount.account = undefined;
     mockPortfolioView = undefined;
   });
@@ -434,28 +445,31 @@ describe('PerpsContainer asset values and positions', () => {
     });
 
     it.each([
-      [true, true],
-      [false, true],
-      [true, false],
+      [true, true, 'tablet'],
+      [false, true, 'tablet'],
+      [true, false, 'tablet'],
+      [false, false, 'tablet'],
+      [false, false, 'phone'],
     ])(
-      'opens a Home position in the current Easy layout (split %s to %s)',
-      async (atPress, atOpen) => {
+      'opens a Home position in the current Easy layout (two columns %s to %s, %s)',
+      async (atPress, atOpen, device) => {
         mockNavigate.mockClear();
         mockPushModal.mockClear();
-        mockSplitMain = atPress;
+        mockSwitchTab.mockClear();
+        mockIsTablet = device === 'tablet';
+        mockIsTwoColumn = atPress;
         mockMedia.gtMd = true;
         mockActiveAccount.account = { id: 'account' };
         const account = Promise.withResolvers<{ accountAddress: string }>();
         mockAccountChange.mockReturnValueOnce(account.promise);
         mockPortfolioView = buildView({});
-        const { rerender } = render(<PerpsContainer />);
+        render(<PerpsContainer />);
         await act(async () => {
           fireEvent.keyDown(screen.getByRole('button', { name: /BTC/ }), {
             key: 'Enter',
           });
         });
-        mockSplitMain = atOpen;
-        rerender(<PerpsContainer />);
+        mockIsTwoColumn = atOpen;
         await act(async () => account.resolve({ accountAddress: '0xabc' }));
         const detail = {
           screen: EModalPerpRoutes.MobilePerpSimpleMarket,
@@ -464,7 +478,7 @@ describe('PerpsContainer asset values and positions', () => {
         if (atOpen) {
           expect(mockNavigate).toHaveBeenCalledWith(ERootRoutes.Main, {
             screen: ETabRoutes.Perp,
-            params: { ...detail, initial: false },
+            params: { ...detail, initial: false, pop: true },
           });
           expect(mockPushModal).not.toHaveBeenCalled();
         } else {
@@ -474,6 +488,10 @@ describe('PerpsContainer asset values and positions', () => {
           );
           expect(mockNavigate).not.toHaveBeenCalled();
         }
+        // On a phone the pair opens over the wallet, which it returns to.
+        expect(mockSwitchTab.mock.calls).toEqual(
+          mockIsTablet ? [[ETabRoutes.Perp]] : [],
+        );
       },
     );
 

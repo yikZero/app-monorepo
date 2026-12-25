@@ -50,6 +50,8 @@ export const TRADING_VIEW_NATIVE_CROSSHAIR_TAP_MAX_DISTANCE = 8;
 // The shortest time between two crosshair vibrations, in milliseconds.
 export const TRADING_VIEW_NATIVE_CROSSHAIR_HAPTIC_MIN_INTERVAL = 50;
 export const TRADING_VIEW_NATIVE_PAN_DRAG_RATIO = 1.1;
+// The button for the crosshair's price starts this far from the plot's end.
+export const TRADING_VIEW_NATIVE_PRICE_BUTTON_REACH = 24;
 export const TRADING_VIEW_NATIVE_CROSSHAIR_LABEL_BACKGROUND_COLOR = '#222222';
 export const TRADING_VIEW_NATIVE_CROSSHAIR_LABEL_TEXT_COLOR = '#FFFFFF';
 export const TRADING_VIEW_NATIVE_CROSSHAIR_LABEL_HEIGHT = 20;
@@ -76,6 +78,10 @@ export const TRADING_VIEW_NATIVE_LEGEND_BADGE_SCALE = 0.875;
 export const TRADING_VIEW_NATIVE_LEGEND_BADGE_FONT_SIZE =
   10 * TRADING_VIEW_NATIVE_LEGEND_BADGE_SCALE;
 export const TRADING_VIEW_NATIVE_LEGEND_FONT_SIZE = 11;
+export const TRADING_VIEW_NATIVE_LIQUIDATION_MAP_LABEL_FONT_SIZE = 10;
+// The app's monospace face on web, as the components theme loads it.
+export const TRADING_VIEW_NATIVE_MONO_FONT_FAMILY =
+  '"GeistMono-Medium", "GeistMono-Regular", ui-monospace, Menlo, monospace';
 export const TRADING_VIEW_NATIVE_LEGEND_HORIZONTAL_PADDING = 8;
 export const TRADING_VIEW_NATIVE_LEGEND_ITEM_GAP = 8;
 export const TRADING_VIEW_NATIVE_LEGEND_LABEL_VALUE_GAP = 3;
@@ -124,6 +130,11 @@ export const TRADING_VIEW_NATIVE_DEFAULT_ZOOM_SCALE = 1;
 export const TRADING_VIEW_NATIVE_MIN_ZOOM_SCALE = 0.2;
 export const TRADING_VIEW_NATIVE_MAX_ZOOM_SCALE = 3;
 export const TRADING_VIEW_NATIVE_TIME_AXIS_HEIGHT = 24;
+export const TRADING_VIEW_NATIVE_DRAWING_TOGGLE_HEIGHT = 32;
+export const TRADING_VIEW_NATIVE_DRAWING_TOGGLE_BOTTOM_GAP = 8;
+// How far the toggle reaches over the chart, with the tools open and collapsed.
+export const TRADING_VIEW_NATIVE_DRAWING_TOGGLE_REACH = 7;
+export const TRADING_VIEW_NATIVE_DRAWING_TOGGLE_COLLAPSED_REACH = 26;
 export const MARKET_CHART_TIME_LABEL_BOTTOM_INSET = 9;
 export const TRADING_VIEW_NATIVE_COMPACT_TIME_AXIS_HEIGHT = 20;
 export const TRADING_VIEW_NATIVE_TIME_AXIS_MIN_TICK_SPACING = 64;

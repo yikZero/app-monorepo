@@ -6,6 +6,10 @@ import { useIntl } from 'react-intl';
 import { Button, Page, Skeleton, YStack, useMedia } from '@onekeyhq/components';
 import backgroundApiProxy from '@onekeyhq/kit/src/background/instance/backgroundApiProxy';
 import { AccountSelectorProviderMirror } from '@onekeyhq/kit/src/components/AccountSelector';
+import {
+  EarnFormPageTouchContext,
+  useEarnFormPageTouch,
+} from '@onekeyhq/kit/src/components/AmountKeypad/useAmountKeypadRaise';
 import useAppNavigation from '@onekeyhq/kit/src/hooks/useAppNavigation';
 import { useAppRoute } from '@onekeyhq/kit/src/hooks/useAppRoute';
 import { usePromiseResult } from '@onekeyhq/kit/src/hooks/usePromiseResult';
@@ -45,6 +49,8 @@ import type { IBorrowReserveFormScope } from '../../components/ManagePosition/re
 const DONE_FRAME_SCROLL_PROPS = {
   contentContainerStyle: { flexGrow: 1 },
 } as const;
+// The page's own default, kept beside the touch handler below
+const FORM_SCROLL_PROPS = { showsVerticalScrollIndicator: false } as const;
 // The reserve page's Supply (D341): Pay with, its pick kept by the form
 const SUPPLY_PAY_WITH: IManagePositionPayWith = {};
 // Opened for one reserve, the Supply form offers no other asset
@@ -131,6 +137,14 @@ const BorrowManagePosition = () => {
     isDone: Boolean(borrowDone),
     isEarnDesktopDesign,
   });
+  const { pageTouchTarget, pageTouchProps } = useEarnFormPageTouch();
+  const scrollProps = useMemo(
+    () => ({
+      ...(isDoneFrame ? DONE_FRAME_SCROLL_PROPS : FORM_SCROLL_PROPS),
+      ...pageTouchProps,
+    }),
+    [isDoneFrame, pageTouchProps],
+  );
   const { result: network } = usePromiseResult(
     () => backgroundApiProxy.serviceNetwork.getNetworkSafe({ networkId }),
     [networkId],
@@ -329,10 +343,7 @@ const BorrowManagePosition = () => {
   }
 
   return (
-    <Page
-      scrollEnabled
-      scrollProps={isDoneFrame ? DONE_FRAME_SCROLL_PROPS : undefined}
-    >
+    <Page scrollEnabled scrollProps={scrollProps}>
       <Page.Header
         // D206: in the window (768 px and wider) the done view has no title
         // bar; on native and in narrower windows it keeps it
@@ -351,7 +362,11 @@ const BorrowManagePosition = () => {
             : headerRight
         }
       />
-      <Page.Body>{body}</Page.Body>
+      <Page.Body>
+        <EarnFormPageTouchContext.Provider value={pageTouchTarget}>
+          {body}
+        </EarnFormPageTouchContext.Provider>
+      </Page.Body>
     </Page>
   );
 };

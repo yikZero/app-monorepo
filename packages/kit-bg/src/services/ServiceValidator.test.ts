@@ -1,4 +1,5 @@
 import { OneKeyLocalError } from '@onekeyhq/shared/src/errors';
+import { defaultLogger } from '@onekeyhq/shared/src/logger/logger';
 import type { IAddressValidation } from '@onekeyhq/shared/types/address';
 
 import ServiceValidator from './ServiceValidator';
@@ -197,4 +198,195 @@ describe('batch address validation', () => {
       ),
     ).resolves.toEqual({ isValid: true, networkIds: ['zec--0'] });
   });
+});
+
+// Public test vectors: the BIP39 reference phrase and secp256k1 private key 1.
+const TEST_MNEMONIC =
+  'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+const TEST_HEX_KEY = `0x${'0'.repeat(63)}1`;
+
+describe('batch address validation of search text', () => {
+  const setupBatch = () => ({
+    serverBatchValidateAddress: jest.fn(async () => ({
+      isValid: true,
+      networkIds: ['evm--1'],
+    })),
+    localValidateAddress: jest.fn(async () => ({ isValid: false })),
+  });
+  const networkIdList = ['evm--1', 'zec--0'];
+
+  it.each([
+    ['recovery phrase', TEST_MNEMONIC],
+    ['private key', TEST_HEX_KEY],
+  ])('keeps a %s off the server', async (_, accountAddress) => {
+    const context = setupBatch();
+    await expect(
+      ServiceValidator.prototype.validateAddressBatch.call(
+        context as unknown as ServiceValidator,
+        { networkIdList, accountAddress },
+      ),
+    ).resolves.toEqual({ isValid: false, networkIds: [] });
+    expect(context.serverBatchValidateAddress).not.toHaveBeenCalled();
+    // The device still runs its own check.
+    expect(context.localValidateAddress).toHaveBeenCalledWith({
+      networkId: 'zec--0',
+      address: accountAddress,
+    });
+  });
+
+  it('sends a 32-byte hex address that an account link supplies', async () => {
+    const context = setupBatch();
+    await expect(
+      ServiceValidator.prototype.validateAddressBatch.call(
+        context as unknown as ServiceValidator,
+        {
+          networkIdList,
+          accountAddress: TEST_HEX_KEY,
+          allowHex64Address: true,
+        },
+      ),
+    ).resolves.toEqual({ isValid: true, networkIds: ['evm--1'] });
+    expect(context.serverBatchValidateAddress).toHaveBeenCalledWith({
+      networkIdList,
+      accountAddress: TEST_HEX_KEY,
+    });
+  });
+
+  it.each([
+    ['labelled private key', `PRIVATE_KEY=${TEST_HEX_KEY}`],
+    ['private key and other text', `${TEST_HEX_KEY} note`],
+  ])(
+    'keeps a %s off the server although an account link supplies it',
+    async (_, accountAddress) => {
+      const context = setupBatch();
+      await ServiceValidator.prototype.validateAddressBatch.call(
+        context as unknown as ServiceValidator,
+        { networkIdList, accountAddress, allowHex64Address: true },
+      );
+      expect(context.serverBatchValidateAddress).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps a recovery phrase off the server whatever the caller allows', async () => {
+    const context = setupBatch();
+    await ServiceValidator.prototype.validateAddressBatch.call(
+      context as unknown as ServiceValidator,
+      { networkIdList, accountAddress: TEST_MNEMONIC, allowHex64Address: true },
+    );
+    expect(context.serverBatchValidateAddress).not.toHaveBeenCalled();
+  });
+});
+
+describe('order of the local and the server address check', () => {
+  type IAnswer = 'accepts' | 'rejects' | 'fails';
+  const toIsValid = (answer: IAnswer) => {
+    if (answer === 'fails') {
+      throw new OneKeyLocalError('no answer');
+    }
+    return answer === 'accepts';
+  };
+
+  // Resolves to the status and the number of server requests. The local
+  // answers are given one after the other, the last one from then on.
+  const checkAddress = async (
+    localAnswers: IAnswer[],
+    serverAnswer: IAnswer,
+    {
+      address = 'recipient',
+      networkId = 'evm--1',
+      isCustomNetwork = false,
+    } = {},
+  ) => {
+    const answers = [...localAnswers];
+    const context = {
+      localValidateAddress: async () => ({
+        isValid: toIsValid(
+          (answers.length > 1 ? answers.shift() : answers[0]) as IAnswer,
+        ),
+      }),
+      serverValidateAddress: jest.fn(async () => ({
+        data: { data: { isValid: toIsValid(serverAnswer) } },
+      })),
+      backgroundApi: {
+        serviceNetwork: { isCustomNetwork: async () => isCustomNetwork },
+      },
+    };
+    const status = await ServiceValidator.prototype.validateAddress.call(
+      context as unknown as ServiceValidator,
+      { networkId, address },
+    );
+    return [status, context.serverValidateAddress.mock.calls.length];
+  };
+
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  // The results are for ordinary text, then for 32-byte hex: an address on some
+  // chains, and text that the batch check answers locally.
+  it.each<[IAnswer, IAnswer, [string, number], [string, number]]>([
+    ['accepts', 'accepts', ['valid', 1], ['valid', 1]],
+    ['accepts', 'rejects', ['invalid', 1], ['invalid', 1]],
+    ['accepts', 'fails', ['valid', 1], ['valid', 1]],
+    ['rejects', 'accepts', ['invalid', 0], ['invalid', 0]],
+    ['rejects', 'rejects', ['invalid', 0], ['invalid', 0]],
+    ['rejects', 'fails', ['invalid', 0], ['invalid', 0]],
+    ['fails', 'accepts', ['unknown', 1], ['unknown', 0]],
+    ['fails', 'rejects', ['invalid', 1], ['unknown', 0]],
+    ['fails', 'fails', ['unknown', 1], ['unknown', 0]],
+  ])('local check %s, server %s', async (local, server, ordinary, hex) => {
+    await expect(checkAddress([local], server)).resolves.toEqual(ordinary);
+    await expect(
+      checkAddress([local], server, { address: TEST_HEX_KEY }),
+    ).resolves.toEqual(hex);
+  });
+
+  it('repeats a failed local check once the server has accepted', async () => {
+    await expect(
+      checkAddress(['fails', 'accepts'], 'accepts'),
+    ).resolves.toEqual(['valid', 1]);
+  });
+
+  it('does not accept 32-byte hex that the server was not asked about', async () => {
+    await expect(
+      checkAddress(['fails', 'accepts'], 'rejects', { address: TEST_HEX_KEY }),
+    ).resolves.toEqual(['unknown', 0]);
+  });
+
+  it('decides locally on a custom network', async () => {
+    const options = { isCustomNetwork: true };
+    await expect(
+      checkAddress(['accepts'], 'rejects', options),
+    ).resolves.toEqual(['valid', 0]);
+    await expect(
+      checkAddress(['rejects'], 'accepts', options),
+    ).resolves.toEqual(['invalid', 0]);
+  });
+
+  it.each([
+    ['a privacy chain address', { networkId: 'zec--0' }],
+    ['ordinary text', { networkId: 'evm--1' }],
+    ['32-byte hex', { networkId: 'evm--1', address: TEST_HEX_KEY }],
+  ])(
+    'reports a failed check of %s with the network and the errors only',
+    async (_, options) => {
+      const report = jest
+        .spyOn(defaultLogger.addressInput.validation, 'failWithUnknownError')
+        .mockClear();
+      await checkAddress(['fails'], 'fails', options);
+      expect(report.mock.calls).toEqual([
+        [
+          {
+            networkId: options.networkId,
+            serverError: expect.any(String),
+            localError: expect.any(String),
+          },
+        ],
+      ]);
+    },
+  );
 });

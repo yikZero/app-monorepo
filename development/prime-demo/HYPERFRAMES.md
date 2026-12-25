@@ -50,7 +50,7 @@ node development/prime-demo/demo.mjs hf final <feature-id> --date <master 的日
 
 `final` 把上传版和封面按 App 的命名放进 `output/hyperframes/<id>/final/`，再打一个只含 mp4 的 zip（交运维传 CDN；封面打包在 App 里，跟改引用的 PR 走），打印大小、sha256 和 ffprobe 参数。命名对不上 `primeFeatureIntroUtils.ts` 时会警告，以代码为准。
 
-渲染确定：同一份截图和时间线，同一 GPU 模式下渲染两次 MP4 字节一致（`--no-browser-gpu` 的软件渲染和默认 GPU 模式不同，PSNR 约 53 dB）。
+渲染确定：同一份截图和时间线，同一 GPU 模式下渲染两次 MP4 字节一致（`--no-browser-gpu` 的软件渲染和默认 GPU 模式不同，PSNR 约 53 dB）。两次渲染的 MD5 不同就是有帧没画全，要查，不要重渲碰运气。静态图因此用 `<img decoding="sync">`：以前的 CSS 背景图异步解码，图层缩放、旋转时偶尔整层空白一帧，关键帧抽查看不出来。
 
 ## 新视频
 
@@ -66,16 +66,17 @@ node development/prime-demo/demo.mjs hf final <feature-id> --date <master 的日
 | --- | --- |
 | `stage.css` | `#root`、`.phone-stroke`、`.phone-body`、`#screen`、`#island`、`#taps`，以及 `.full`（整张截图）、`.layer`（全屏空层）、`.sprite`（截图里原位的一块）、`.fill`（纯色层） |
 | `stage.js` | `PrimeStage`：`K`（px/pt）、`SCREEN`、`px`、`place(el, rect, radius)`、`fill(el, rect, color, radius)`、`centerOf`、`loadStills()`、`mount({ end, onFrame, timeline })`（返回时间轴，页面自己登记到 `window.__timelines.main`，HyperFrames 的 lint 在页面里找这一句） |
-| `motion.js` | `PrimeMotion.CURVES`（easeOut、drawer、demoSheet、signGuardGrow、fadeIn、cross、outQuad）、`seg(t, start, duration, ease)`、`demoSheet`（弹出 420 ms、变高 300 ms、遮罩 0.2）、`signGuardCard(t, start, button, card, scale)`、`signGuardPush(t, push, back, scale)`、`navPush`；全局 `cubicBezier` |
+| `motion.js` | `PrimeMotion.CURVES`（easeOut、drawer、demoSheet、signGuardGrow、fadeIn、cross、outQuad）、`seg(t, start, duration, ease)`、`demoSheet`（弹出 420 ms、变高 300 ms、遮罩 0.2）、`signGuardCard(t, start, button, card, scale)`、`signGuardPush(t, push, back, scale)`、`navPush`、`sheetDismiss`（上层 sheet 收起、下层回到前面）、`quick(t, start)`（Tamagui 原生 `quick`：折叠、箭头、行透明度）；全局 `cubicBezier` |
 | `taps.js` | `createTapGuide({ canvas, taps, screen, k })`，`taps` 每项 `{ at, x, y, clearBy? }`（pt）；`clearBy` 让提示在有东西长到它下面之前淡完 |
 | `beam.js` | `createSignGuardBeam({ canvas, width, height, scale, on, off })`：产品 Web 版的画法，光晕按手机原生版（12 pt 描边 + blur 5） |
 | `measure.mjs` | `center`（快照里某个 testID / label 的中心）、`ids`（某前缀的 testID 位置，按状态）、`signguard` / `signguard-line`（SignGuard 确认页：按钮、卡片、结果行从像素量） |
 | `capture.sh` | `capture_start <feature-id> '<fixture patch>' [启动参数…]`、`shot`、`press`、`wait_for`、`wait_gone`、`center`、`measure`；退出时关会话、停 Metro 和 fixture 服务 |
 
-演示 App 的启动参数：`-primeDemoViewport top`（393×517 视口，镜头不用动）由 `capture_start` 固定传；`-primeDemoStills YES` 让 SignGuard 检查按钮不画流光（合成时由 `beam.js` 画）。
+演示 App 的启动参数：`-primeDemoViewport top`（393×517 视口，镜头不用动）由 `capture_start` 传，页面在系统自己的 sheet 里时先设 `CAPTURE_VIEWPORT=full`；`-primeDemoStills YES` 让 SignGuard 检查按钮不画流光（合成时由 `beam.js` 画）。
 
 ## 规范
 
+- 手机上媒体区固定高 400pt、宽度撑满，视频 cover 居中裁：430 / 393 / 375 / 360pt 屏只看得到中间 1290 / 1179 / 1125 / 1080px。要看清的内容放在中间 1080px 以内；左上角返回按钮到 93pt（279px），封面上的内容避开它。检查时按这个裁，不要把整张缩到 393pt。
 - 构图、点击提示、上传编码不随视频改（`stage.css`、`taps.js`、`demo.mjs export --crf 23`，见 [UPLOAD.md](UPLOAD.md)）。
 - 画面上的界面都来自截图。动画只用产品的常量；产品里没有的动作（如「检查范围」的提亮）用产品已有的样式（hover、按下）表达。
 - 镜头不动；一个容器一次入场；交叉淡化的几帧不要拿来做封面。

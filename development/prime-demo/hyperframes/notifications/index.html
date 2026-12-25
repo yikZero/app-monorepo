@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1200" />
+    <link rel="stylesheet" href="lib/stage.css" />
+    <script src="lib/gsap.min.js"></script>
+    <script src="lib/stage.js"></script>
+    <script src="lib/motion.js"></script>
+    <style>
+      .card {
+        position: absolute;
+        left: 0;
+        top: 0;
+        transform-origin: 0 0;
+        filter: drop-shadow(0 18px 36px rgba(0, 40, 20, 0.28));
+      }
+      .clip {
+        position: relative;
+        overflow: hidden;
+      }
+      .clip img {
+        position: absolute;
+        width: 1179px;
+      }
+      #cards {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1920px;
+        height: 1200px;
+      }
+      #carrier {
+        opacity: 1 !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="8.5"
+      data-width="1920"
+      data-height="1200"
+    >
+      <div class="phone-stroke" data-layout-allow-overflow></div>
+      <div class="phone-body" data-layout-allow-overflow></div>
+      <div id="screen" data-layout-allow-overflow>
+        <div class="full" data-still="lit"></div>
+        <div id="clock" class="full" data-still="clock"></div>
+        <div id="carrier" class="fill"></div>
+        <div id="dim" class="fill"></div>
+        <div id="aod" class="full" data-still="aod">
+          <div id="aod-island" class="fill"></div>
+        </div>
+        <div id="island"></div>
+      </div>
+      <div id="cards" data-layout-allow-overflow></div>
+    </div>
+    <script>
+      const { fill } = PrimeStage;
+      const { CURVES, seg } = PrimeMotion;
+      const $ = (id) => document.getElementById(id);
+      const END = 8.5;
+      const AOD_BG = 'rgb(50, 53, 49)';
+      const ARRIVE = [1.2, 2.5, 3.6, 4.7];
+
+      PrimeStage.loadStills();
+      fill($('carrier'), [36, 18, 90, 24], '#b8c4b4');
+      fill($('dim'), [0, 0, 393, 852], '#000');
+
+      // The island stays put while the always-on still moves: only #island shows.
+      fill($('aod-island'), [118, 4, 157, 52], AOD_BG);
+      $('aod-island').style.opacity = 1;
+
+      // The always-on clock grows into the lit one (measured in the two
+      // stills, 3x px), so the two never show side by side as they cross.
+      const CLOCK = { dim: [585.5, 499], lit: [585, 475], scale: [1.06, 1.03] };
+      const toPx = PrimeStage.K / 3;
+      $('aod').style.transformOrigin =
+        `${CLOCK.dim[0] * toPx}px ${CLOCK.dim[1] * toPx}px`;
+      const wakeUp = (t) => {
+        const grown = seg(t, ARRIVE[0], 0.3, CURVES.easeOut);
+        const lit = seg(t, ARRIVE[0] + 0.08, 0.25);
+        const [dx, dy] = [0, 1].map(
+          (i) => (CLOCK.lit[i] - CLOCK.dim[i]) * toPx * grown,
+        );
+        const [sx, sy] = CLOCK.scale.map((v) => 1 + (v - 1) * grown);
+        $('aod').style.transform =
+          `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+        $('aod').style.opacity = 1 - lit;
+        $('dim').style.opacity = 0.085 * lit;
+      };
+
+      // The four notifications in the still, newest first (3x px), lifted out
+      // of the phone. Phones show the middle 1080-1290 px of the frame (400 pt
+      // tall, cover), so at 1008 px wide the narrowest, 360 pt, keeps 12 pt on
+      // each side; the 36 px under the last one is the same 12 pt.
+      const CARD = { x: 43, w: 1093, h: 179, pitch: 222, top: 1318, r: 75 };
+      const SCALE = 1008 / CARD.w;
+      const LEFT = 960 - (CARD.w * SCALE) / 2;
+      const FIRST_TOP = 1200 - 36 - CARD.h * SCALE;
+      const RISE = 0.55;
+      const cards = ARRIVE.map((at, i) => {
+        const el = document.createElement('div');
+        el.className = 'card';
+        el.style.zIndex = String(ARRIVE.length - i);
+        const clip = document.createElement('div');
+        clip.className = 'clip';
+        Object.assign(clip.style, {
+          width: `${CARD.w}px`,
+          height: `${CARD.h}px`,
+          borderRadius: `${CARD.r}px`,
+        });
+        const img = document.createElement('img');
+        img.decoding = 'sync';
+        img.alt = '';
+        img.src = 'assets/emoji.png';
+        img.style.left = `${-CARD.x}px`;
+        img.style.top = `${-(CARD.top + (ARRIVE.length - 1 - i) * CARD.pitch)}px`;
+        clip.append(img);
+        el.append(clip);
+        $('cards').append(el);
+        return { el, at, i };
+      });
+      // The first comes up from under the frame. Each later one rises a single
+      // place from behind the one before it, so it never crosses the others.
+      const arrive = (t) => {
+        for (const { el, at, i } of cards) {
+          const p = seg(t, at, RISE, CURVES.drawer);
+          const travel = i ? CARD.pitch * SCALE : CARD.h * SCALE + 80;
+          const top = FIRST_TOP - i * CARD.pitch * SCALE + (1 - p) * travel;
+          const size = i ? 0.94 + 0.06 * p : 1;
+          const inset = (CARD.w * SCALE * (1 - size)) / 2;
+          el.style.display = t < at ? 'none' : 'block';
+          el.style.transform = `translate(${LEFT + inset}px, ${top}px) scale(${SCALE * size})`;
+        }
+      };
+      // The third takes the clock's place: the clock gives way upwards on the
+      // notification's own curve and fades out over a longer time.
+      const clearClock = (t) => {
+        const pushed = seg(t, ARRIVE[2], RISE, CURVES.drawer);
+        const gone = seg(t, ARRIVE[2], 0.7, CURVES.cross);
+        $('clock').style.transform = `translateY(${-44 * pushed}px)`;
+        $('clock').style.opacity = 1 - gone;
+      };
+      const render = (t) => {
+        wakeUp(t);
+        clearClock(t);
+        arrive(t);
+      };
+      window.__timelines = window.__timelines || {};
+      window.__timelines.main = PrimeStage.mount({ end: END, onFrame: render });
+    </script>
+  </body>
+</html>

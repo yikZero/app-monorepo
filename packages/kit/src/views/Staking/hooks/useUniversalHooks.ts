@@ -115,6 +115,7 @@ import type {
   IEarnTransactionTaskPreparation,
 } from '../../Earn/tasks/transactionTaskController';
 import type { IClaimConversionParams } from '../components/ClaimConversionDialog';
+import type { IServerExecutedOrderDepositOptions } from '../components/ServerExecutedOrderDialog';
 import type { IStakeFundingGuard } from '../earnDepositTask/fundedStakeConfirmation';
 import type { IDepositTask, IDepositTaskState } from '../earnDepositTask/state';
 import type {
@@ -322,6 +323,7 @@ const handleServerExecutedOrder = async ({
   isResultCurrent,
   provider,
   vault,
+  depositOptions,
 }: {
   orderId: string;
   networkId: string;
@@ -333,6 +335,7 @@ const handleServerExecutedOrder = async ({
   isResultCurrent?: () => boolean;
   onSuccess?: IModalSendParamList['SendConfirm']['onSuccess'];
   onFail?: IModalSendParamList['SendConfirm']['onFail'];
+  depositOptions?: IServerExecutedOrderDepositOptions;
 }) => {
   const trackDetachedOrder = () => {
     void backgroundApiProxy.serviceStaking
@@ -354,11 +357,20 @@ const handleServerExecutedOrder = async ({
     trackDetachedOrder();
     return false;
   }
-  const order = await showServerExecutedOrderDialog({
-    orderId,
-    networkId,
-    accountId,
-  });
+  const order = await (depositOptions
+    ? showServerExecutedOrderDialog(
+        {
+          orderId,
+          networkId,
+          accountId,
+        },
+        depositOptions,
+      )
+    : showServerExecutedOrderDialog({
+        orderId,
+        networkId,
+        accountId,
+      }));
   const isResultStillCurrent = isResultCurrent ?? isCurrent;
   if (isResultStillCurrent && !isResultStillCurrent()) {
     trackDetachedOrder();
@@ -468,6 +480,7 @@ const handleTaskStakeSuccess = async ({
 };
 
 export function useUniversalStake({
+  fromDepositCatalog,
   networkId,
   accountId,
   scopeKey,
@@ -475,8 +488,14 @@ export function useUniversalStake({
   networkId: string;
   accountId: string;
   scopeKey?: string;
+  fromDepositCatalog?: boolean;
 }) {
-  const operationScope = [accountId, networkId, scopeKey].join('|');
+  const operationScope = [
+    accountId,
+    networkId,
+    scopeKey,
+    fromDepositCatalog,
+  ].join('|');
   const [scope, setScope] = useState(() => ({ operationScope }));
   if (scope.operationScope !== operationScope) setScope({ operationScope });
   const committedScopeRef = useRef(scope);
@@ -575,6 +594,7 @@ export function useUniversalStake({
       // Stakefish specific param
       validatorPublicKey,
       utm,
+      serverOrderDialogOptions,
     }: {
       amount: string;
       symbol: string;
@@ -635,6 +655,7 @@ export function useUniversalStake({
       validatorPublicKey?: string;
       // Campaign attribution, forwarded to the server unchanged
       utm?: IEarnUtmParams;
+      serverOrderDialogOptions?: IServerExecutedOrderDepositOptions;
     }) => {
       const lifetime = lifetimeRef.current;
       const isSendOwnerCurrent = () =>
@@ -715,6 +736,7 @@ export function useUniversalStake({
       } = {}) => {
         return buildEarnStakeConfirmationOrServerOrder({
           request: {
+            ...(fromDepositCatalog && { fromDepositCatalog }),
             amount,
             networkId,
             accountId,
@@ -826,6 +848,7 @@ export function useUniversalStake({
               type: 'confirm',
               prepared: await buildEarnStakeConfirmation({
                 request: {
+                  ...(fromDepositCatalog && { fromDepositCatalog }),
                   amount,
                   networkId,
                   accountId,
@@ -917,6 +940,7 @@ export function useUniversalStake({
         const assertWrappedApproval = async () => {
           if (!isCurrent()) return false;
           await backgroundApiProxy.serviceStaking.assertEarnApproval({
+            ...(fromDepositCatalog && { fromDepositCatalog }),
             networkId,
             accountId,
             expectedAccountAddress: accountAddress,
@@ -1034,6 +1058,7 @@ export function useUniversalStake({
             accountAddress,
             resumeTaskState,
             request: {
+              ...(fromDepositCatalog && { fromDepositCatalog }),
               amount,
               networkId,
               accountId,
@@ -1629,6 +1654,7 @@ export function useUniversalStake({
               intl,
               isCurrent: () => isOperationCurrent(),
               isResultCurrent: () => isResultOwnerCurrent(),
+              depositOptions: serverOrderDialogOptions,
               onSuccess: async (data) => {
                 if (isResultOwnerCurrent()) {
                   await notifyStakeSuccess(data);
@@ -1766,6 +1792,7 @@ export function useUniversalStake({
     },
     [
       accountId,
+      fromDepositCatalog,
       intl,
       networkId,
       navigationToTxConfirm,

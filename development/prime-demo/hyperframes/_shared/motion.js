@@ -116,6 +116,23 @@
   // the drawer curve, the page under it moves 30 % left and dims to 6 %.
   const navPush = { duration: 0.5, parallax: -30, dim: 0.06 };
 
+  // A sheet closing over another one, as UIKit does it (tracked frame by frame
+  // on the iOS 27.2 simulator): a critically damped spring. The one behind
+  // comes forward from 0.9186 of its size, 10 pt above the top one's edge,
+  // and loses its dim.
+  const sheetDismiss = {
+    behindScale: 361 / 393,
+    behindDim: 31 / 255,
+    gone: (t, start) => {
+      const x = Math.max(t - start, 0) * 18.4;
+      return 1 - (1 + x) * Math.exp(-x);
+    },
+  };
+
+  // Tamagui's native `quick` spring as it plays on iOS (tracked the same way):
+  // an accordion's heights, its chevrons and a row's opacity.
+  const quick = (t, start) => 1 - Math.exp(-Math.max(t - start, 0) * 25);
+
   globalThis.cubicBezier = cubicBezier;
   globalThis.PrimeMotion = {
     CURVES,
@@ -124,5 +141,7 @@
     signGuardCard,
     signGuardPush,
     navPush,
+    sheetDismiss,
+    quick,
   };
 })();

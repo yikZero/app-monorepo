@@ -7,7 +7,10 @@ import {
 import appGlobals from '@onekeyhq/shared/src/appGlobals';
 import { XMR_SYNC_WATCHDOG_MS } from '@onekeyhq/shared/src/config/xmr';
 import { OneKeyLocalError } from '@onekeyhq/shared/src/errors';
-import { toPlainErrorObject } from '@onekeyhq/shared/src/errors/utils/errorUtils';
+import {
+  getErrorLabel,
+  toPlainErrorObject,
+} from '@onekeyhq/shared/src/errors/utils/errorUtils';
 import {
   EAppEventBusNames,
   appEventBus,
@@ -51,6 +54,7 @@ import {
   buildBackgroundThreadResponseKey,
   buildSafeBackgroundThreadErrorData,
   buildWebEmbedBridgeRequestKey,
+  isNotificationServiceMethod,
   parseBackgroundThreadCallId,
   parseBackgroundThreadMainCapabilitiesPayload,
   parseBackgroundThreadRequest,
@@ -151,9 +155,15 @@ function logBgRpcTrace(message: string, level: 'info' | 'error' = 'info') {
   }
 }
 
-function getBackgroundThreadErrorMessage(error: unknown) {
+function getBackgroundThreadErrorMessage(
+  error: unknown,
+  isNotificationCall: boolean,
+) {
+  if (isNotificationCall) {
+    return 'notification-rpc-failure';
+  }
   try {
-    return (error as Error)?.message || 'unknown';
+    return getErrorLabel(error);
   } catch {
     return 'unreadable error';
   }
@@ -174,12 +184,14 @@ function writeBackgroundThreadResponse({
   buildResponse,
   callId,
   requestLabel,
+  isNotificationCall,
 }: {
   sharedRPC: ISharedRPC;
   responseKey: string;
   buildResponse: () => IBackgroundThreadResponsePayload;
   callId: string;
   requestLabel: string;
+  isNotificationCall: boolean;
 }) {
   let serializedResponse = SERIALIZED_BACKGROUND_THREAD_RESPONSE_FALLBACK;
   let isFallbackResponse = false;
@@ -190,6 +202,7 @@ function writeBackgroundThreadResponse({
     logBgRpcTrace(
       `serialize-fail callId=${callId}, request=${requestLabel}, error=${getBackgroundThreadErrorMessage(
         serializationError,
+        isNotificationCall,
       )}`,
       'error',
     );
@@ -202,6 +215,7 @@ function writeBackgroundThreadResponse({
     logBgRpcTrace(
       `write-fail callId=${callId}, request=${requestLabel}, error=${getBackgroundThreadErrorMessage(
         writeError,
+        isNotificationCall,
       )}`,
       'error',
     );
@@ -220,6 +234,7 @@ function writeBackgroundThreadResponse({
       logBgRpcTrace(
         `fallback-write-fail callId=${callId}, request=${requestLabel}, error=${getBackgroundThreadErrorMessage(
           fallbackWriteError,
+          isNotificationCall,
         )}`,
         'error',
       );
@@ -635,14 +650,20 @@ async function handleRequest(callId: string, value: string | number | boolean) {
   }
 
   let requestLabel: string = request.type;
+  const isNotificationCall =
+    request.type === 'service-call' &&
+    isNotificationServiceMethod(request.method);
   if (request.type === 'service-call') {
-    requestLabel = `service-call:${request.method}`;
+    requestLabel = isNotificationCall
+      ? 'service-call:serviceNotification'
+      : `service-call:${request.method}`;
   } else if (request.type === 'bridge-call') {
     requestLabel = `bridge-call:${request.payload.scope || 'unknown-scope'}`;
   }
   const shouldTracePendingInstallTask =
     request.type === 'service-call' &&
-    request.method === 'servicePendingInstallTask.processPendingInstallTask';
+    (request.method === 'servicePendingInstallTask.processPendingInstallTask' ||
+      request.method === 'serviceAppUpdate.dispatch');
   const requestStartedAt = Date.now();
   let traceHeartbeatTimer: ReturnType<typeof setInterval> | undefined;
   if (shouldTracePendingInstallTask) {
@@ -689,6 +710,7 @@ async function handleRequest(callId: string, value: string | number | boolean) {
       }),
       callId,
       requestLabel,
+      isNotificationCall,
     });
     if (isOriginalResponseWritten) {
       logBgRpcTrace(`write-ok callId=${callId}, request=${requestLabel}`);
@@ -704,7 +726,7 @@ async function handleRequest(callId: string, value: string | number | boolean) {
     logBgRpcTrace(
       `error callId=${callId}, request=${requestLabel}, elapsedMs=${
         Date.now() - requestStartedAt
-      }, message=${getBackgroundThreadErrorMessage(error)}`,
+      }, message=${getBackgroundThreadErrorMessage(error, isNotificationCall)}`,
       'error',
     );
     writeBackgroundThreadResponse({
@@ -713,6 +735,7 @@ async function handleRequest(callId: string, value: string | number | boolean) {
       buildResponse: () => buildErrorPayload(error, request),
       callId,
       requestLabel,
+      isNotificationCall,
     });
   } finally {
     if (traceHeartbeatTimer) {
